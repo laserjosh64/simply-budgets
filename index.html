@@ -434,7 +434,7 @@ input[type="range"]::-moz-range-thumb{ width:20px; height:20px; border-radius:50
 .unitseg.wide button{ width:auto; padding:0 10px; white-space:nowrap; }
 .retcard{ display:block; width:100%; text-align:left; font:inherit; color:inherit; cursor:pointer; }
 .retcard .lab{ color:var(--muted); font-size:.9rem; font-weight:600; }
-.retcard .rbig, #retSummary .rbig{ font-size:2.2rem; font-weight:800; letter-spacing:-0.02em; line-height:1.1; margin:4px 0 2px; font-variant-numeric:lining-nums; }
+.retcard .rbig, #retSummary .rbig, #histSummary .rbig{ font-size:2.2rem; font-weight:800; letter-spacing:-0.02em; line-height:1.1; margin:4px 0 2px; font-variant-numeric:lining-nums; }
 .retcard .minibar{ height:10px; margin-top:12px; }
 .rkey{ display:flex; flex-wrap:wrap; gap:6px 14px; margin-top:10px; font-size:.86rem; color:var(--muted); font-variant-numeric:lining-nums; }
 .rkey span{ display:inline-flex; align-items:center; gap:6px; }
@@ -519,6 +519,12 @@ h1,h2,h3,.big,.bigmoney,.tile .v,.stat strong,.bignum,.amountfield{ font-family:
 .rmneed{ display:flex; justify-content:space-between; align-items:baseline; margin:var(--s4) var(--s1) 0; font-weight:600; }
 .rmneed strong{ font-size:1.25rem; font-weight:800; }
 .rmneed.ok strong{ color:var(--savings); }
+#histModal .mswitch{ margin-bottom:12px; }
+.round:disabled{ opacity:.35; cursor:default; }
+#histCats .mid small, #histSave .mid small{ white-space:normal; }
+#histCats .right.neg, .hnum.neg{ color:var(--danger); }
+#histCats .right.pos, .hnum.pos{ color:var(--savings); }
+.hnote{ margin:10px 4px 0; font-size:.86rem; color:var(--muted); }
 </style>
 </head>
 <body>
@@ -558,7 +564,7 @@ h1,h2,h3,.big,.bigmoney,.tile .v,.stat strong,.bignum,.amountfield{ font-family:
           <div class="track"><i id="heroFill" style="width:0"></i></div>
           <p class="pay" id="heroPay"></p>
         </div>
-        <div class="section-row"><h3>This month</h3><span class="aside">Tap to log</span></div>
+        <div class="section-row"><h3>This month</h3><button class="link" id="pastMonths">Past months</button></div>
         <div class="card" id="homeCats"></div>
         <div id="homeGoalsWrap" hidden><div class="section-row"><h3>Goals</h3><button class="link" data-go="accounts">All goals</button></div><div class="card" id="homeGoals"></div></div>
         <div id="homeRetWrap" hidden><div class="section-row"><h3>Retirement</h3><button class="link" id="retMore">By month</button></div><button class="card pad retcard" id="retCard"></button></div>
@@ -658,7 +664,7 @@ h1,h2,h3,.big,.bigmoney,.tile .v,.stat strong,.bignum,.amountfield{ font-family:
           <button class="btn soft sm" id="dlMonths">Monthly totals (CSV)</button>
           <button class="btn soft sm" id="dlTx">All purchases (CSV)</button>
         </div>
-        <p class="footnote">Downloads open in Excel, Google Sheets, or Numbers. Tap a month to see its purchases.</p>
+        <p class="footnote">Downloads open in Excel, Google Sheets, or Numbers. Tap a month to see what was left over or went over.</p>
       </div>
     </section>
 
@@ -867,6 +873,24 @@ h1,h2,h3,.big,.bigmoney,.tile .v,.stat strong,.bignum,.amountfield{ font-family:
     </div>
     <div class="section-row"><h3>By month</h3></div>
     <div class="card" id="retMonths"></div>
+  </div>
+</div>
+
+<div class="modal" id="histModal" role="dialog" aria-modal="true" aria-labelledby="histTitle">
+  <div class="in">
+    <div class="mhead"><h2 id="histTitle">How the month ended</h2><button class="x" id="histClose" aria-label="Close">×</button></div>
+    <div class="card mswitch">
+      <button class="round" id="histPrev" aria-label="Previous month">‹</button>
+      <div class="c"><strong id="histLabel"></strong><small id="histState"></small></div>
+      <button class="round" id="histNext" aria-label="Next month">›</button>
+    </div>
+    <div class="card pad" id="histSummary"></div>
+    <div class="section-row"><h3>Spending
+      <button class="info" type="button" aria-label="About this summary" data-tip="Each category’s budget for that month, including money carried over from the month before and any money moved in or out with Make room. Left over is what wasn’t spent. Over is what went past the budget.">i</button></h3></div>
+    <div class="card" id="histCats"></div>
+    <div id="histSaveWrap"><div class="section-row"><h3>Saving</h3></div><div class="card" id="histSave"></div></div>
+    <p class="hnote" id="histNote"></p>
+    <button class="btn soft" id="histList" style="margin-top:16px">See this month’s purchases</button>
   </div>
 </div>
 
@@ -1584,7 +1608,133 @@ h1,h2,h3,.big,.bigmoney,.tile .v,.stat strong,.bignum,.amountfield{ font-family:
   }
   $("#monthsTable").addEventListener("click", function(e){
     var tr = e.target.closest("tr[data-month]"); if(!tr) return;
-    viewMonth = tr.dataset.month; document.querySelector('[data-act="list"]').click();
+    openHistory(tr.dataset.month);
+  });
+
+  /* ---------- how a month ended (past months summary) ---------- */
+  // Built from what's saved: the budget recorded for that month (monthPlans, which already counts Make room moves),
+  // the purchases logged in it, rollover from earlier months, and leftovers moved to a saving category.
+  var histMonth = null;
+  function histFirst(){
+    var min = thisMonth;
+    state.log.forEach(function(e){ var m = monthOf(e.date); if(m && m < min) min = m; });
+    Object.keys(state.monthPlans || {}).forEach(function(m){ if(m < min) min = m; });
+    return min;
+  }
+  function budgetAt(m, k, c){
+    var mp = state.monthPlans[m];
+    if(mp && mp.budgets && mp.budgets[k] != null) return mp.budgets[k];
+    return (c.amt[k] || 0) + shiftCatNet(m, k);
+  }
+  function carryAt(k, m, c){
+    var start = (P().roll || {})[k]; if(!start || start >= m) return 0;
+    var carry = 0, x = start, guard = 0;
+    while(x < m && guard++ < 120){ var sp = spentIn(x)[k]; carry += budgetAt(x, k, c) - (sp ? sp.total : 0); x = shiftMonth(x, 1); }
+    return Math.round(carry * 100) / 100;
+  }
+  function sweepPartsAt(k, m, c){
+    var prev = shiftMonth(m, -1), sw = P().sweep || {}, out = [], sp = spentIn(prev);
+    Object.keys(sw).forEach(function(s){
+      var cfg = sw[s]; if(!cfg || cfg.to !== k || segMeta(s).save || !(cfg.from <= prev)) return;
+      var left = Math.round((budgetAt(prev, s, c) - (sp[s] ? sp[s].total : 0)) * 100) / 100;
+      if(left > 0.004) out.push({ k:s, amount:left });
+    });
+    return out;
+  }
+  function moveNotes(m, k){
+    var into = {}, out = {};
+    shiftsIn(m).forEach(function(s){
+      if(s.to === k && s.from !== k){ var a = segName(s.from); into[a] = (into[a] || 0) + s.amount; }
+      if(s.from === k && s.to !== k){ var b = segName(s.to); out[b] = (out[b] || 0) + s.amount; }
+    });
+    var bits = [];
+    Object.keys(into).forEach(function(n){ bits.push(fmtSmart(into[n]) + " moved in from " + n); });
+    Object.keys(out).forEach(function(n){ bits.push(fmtSmart(out[n]) + " moved out to " + n); });
+    return bits;
+  }
+  function monthResult(m){
+    var c = LC || calc(), sp = spentIn(m), mp = state.monthPlans[m];
+    var keys = [], seen = {};
+    function add(k){ if(!seen[k] && k){ seen[k] = 1; keys.push(k); } }
+    if(mp && mp.budgets) Object.keys(mp.budgets).forEach(add);
+    spendCats().forEach(add);
+    Object.keys(sp).forEach(add);
+    splitKeys().forEach(add);
+    var spend = [], saving = [];
+    keys.forEach(function(k){
+      var meta = segMeta(k), used = sp[k] ? sp[k].total : 0;
+      var planned = (mp && mp.budgets && mp.budgets[k] != null) || splitKeys().indexOf(k) > -1 || (k === "bills" && spendCats().indexOf("bills") > -1);
+      var budget = planned ? budgetAt(m, k, c) : 0;
+      if(meta.save){
+        var sin = sweepPartsAt(k, m, c), extra = sin.reduce(function(a, x){ return a + x.amount; }, 0);
+        if(budget + extra <= 0.004 && used <= 0.004) return;
+        saving.push({ k:k, budget:budget + extra, base:budget, used:used, sweepIn:sin, moves:moveNotes(m, k) });
+        return;
+      }
+      var carry = carryAt(k, m, c), total = budget + carry;
+      if(total <= 0.004 && used <= 0.004 && Math.abs(carry) <= 0.004) return;
+      var end = Math.round((total - used) * 100) / 100, sw = (P().sweep || {})[k], roll = (P().roll || {})[k];
+      var went = null;
+      if(end > 0.004){
+        if(roll && roll <= m) went = "rolled into " + monthName(shiftMonth(m, 1));
+        else if(sw && sw.to && sw.from <= m) went = "moved to " + segName(sw.to) + " in " + monthName(shiftMonth(m, 1));
+      } else if(end < -0.004 && roll && roll <= m) went = "taken from " + monthName(shiftMonth(m, 1)) + "’s budget";
+      var subs = [];
+      if(sp[k]) Object.keys(sp[k].subs).forEach(function(id){ var so = findSubAny(id); subs.push(fmtSmart(sp[k].subs[id]) + " on " + (so ? so.name || "Sub-goal" : "a removed sub-goal")); });
+      spend.push({ k:k, budget:budget, carry:carry, total:total, used:used, end:end, went:went, moves:moveNotes(m, k), subs:subs });
+    });
+    var t = { budget:0, used:0, left:0, over:0, saveBudget:0, saved:0 };
+    spend.forEach(function(r){ t.budget += r.total; t.used += r.used; if(r.end > 0) t.left += r.end; else t.over += -r.end; });
+    saving.forEach(function(r){ t.saveBudget += r.budget; t.saved += r.used; });
+    return { m:m, income:mp ? mp.income : null, recorded:!!mp, spend:spend, saving:saving, t:t };
+  }
+  function renderHistory(){
+    var m = histMonth, R = monthResult(m), t = R.t, net = t.budget - t.used, live = m === thisMonth;
+    $("#histLabel").textContent = monthLabel(m);
+    $("#histState").textContent = live ? "This month, so far" : (m > thisMonth ? "Hasn’t started" : "Final");
+    $("#histPrev").disabled = m <= histFirst(); $("#histNext").disabled = m >= thisMonth;
+    $("#histTitle").textContent = live ? "How the month is going" : "How the month ended";
+    var head = net < 0 ? "Over budget by" : (live ? "Left so far" : "Under budget by");
+    $("#histSummary").innerHTML = '<div class="label-row">' + head + '</div><div class="rbig hnum ' + (net < 0 ? "neg" : "pos") + '">' + fmtSmart(Math.abs(net)) + '</div>' +
+      '<p class="gline">' + fmtSmart(t.used) + ' spent of ' + fmtSmart(t.budget) + ' budgeted' + (R.income != null ? ', from ' + fmtSmart(R.income) + ' of income' : '') + '.</p>' +
+      '<div class="stats three"><div class="stat"><small>Left over</small><strong class="hnum pos">' + fmtSmart(t.left) + '</strong></div>' +
+      '<div class="stat"><small>Went over</small><strong class="hnum' + (t.over > 0.004 ? ' neg' : '') + '">' + fmtSmart(t.over) + '</strong></div>' +
+      '<div class="stat"><small>Saved</small><strong>' + fmtSmart(t.saved) + '</strong></div></div>';
+    $("#histCats").innerHTML = R.spend.length ? R.spend.map(function(r){
+      var meta = segMeta(r.k), over = r.end < -0.004, notes = [fmtSmart(r.used) + " of " + fmtSmart(r.total)];
+      if(Math.abs(r.carry) > 0.5) notes.push(r.carry > 0 ? "includes " + fmtSmart(r.carry) + " carried over" : fmtSmart(-r.carry) + " short from before");
+      notes = notes.concat(r.moves, r.subs);
+      if(r.went) notes.push(r.went);
+      var pct = r.total > 0 ? Math.min(100, r.used / r.total * 100) : (r.used > 0 ? 100 : 0);
+      return '<div class="lrow' + (over ? " over" : "") + '"><span class="ico" style="--c:' + meta.color + '">' + meta.e + '</span>' +
+        '<span class="mid" style="--c:' + meta.color + '"><strong>' + esc(segName(r.k)) + '</strong><small>' + esc(notes.join(", ")) + '</small><span class="mini"><i style="width:' + pct.toFixed(1) + '%"></i></span></span>' +
+        '<span class="right ' + (over ? "neg" : "pos") + '">' + fmtSmart(Math.abs(r.end)) + '<small>' + (over ? "over" : "left") + '</small></span></div>';
+    }).join("") : '<div class="empty">No spending budget or purchases in ' + esc(monthName(m)) + '.</div>';
+    $("#histSaveWrap").hidden = !R.saving.length;
+    $("#histSave").innerHTML = R.saving.map(function(r){
+      var meta = segMeta(r.k), short = r.budget - r.used, notes = [fmtSmart(r.used) + " of " + fmtSmart(r.budget) + " put in"];
+      r.sweepIn.forEach(function(x){ notes.push("includes " + fmtSmart(x.amount) + " left from " + segName(x.k)); });
+      notes = notes.concat(r.moves);
+      var pct = r.budget > 0 ? Math.min(100, r.used / r.budget * 100) : 100, done = short <= 0.004;
+      return '<div class="lrow"><span class="ico" style="--c:' + meta.color + '">' + meta.e + '</span>' +
+        '<span class="mid" style="--c:' + meta.color + '"><strong>' + esc(segName(r.k)) + '</strong><small>' + esc(notes.join(", ")) + '</small><span class="mini"><i style="width:' + pct.toFixed(1) + '%"></i></span></span>' +
+        '<span class="right' + (done ? ' pos' : '') + '">' + (done ? (r.used - r.budget > 0.5 ? "+" + fmtSmart(r.used - r.budget) : "Done") : fmtSmart(short)) + '<small>' + (done ? (r.used - r.budget > 0.5 ? "extra" : "") : (live ? "to go" : "short")) + '</small></span></div>';
+    }).join("");
+    $("#histNote").textContent = R.recorded ? "" : "This month was before the app kept a record of your budget, so budgets here use your current plan.";
+    $("#histNote").hidden = R.recorded;
+  }
+  function openHistory(m){
+    histMonth = m || shiftMonth(thisMonth, -1);
+    if(histMonth < histFirst()) histMonth = thisMonth;
+    renderHistory(); openModal("#histModal");
+  }
+  $("#pastMonths").addEventListener("click", function(){ openHistory(); });
+  $("#histClose").addEventListener("click", function(){ closeModal("#histModal"); });
+  $("#histPrev").addEventListener("click", function(){ histMonth = shiftMonth(histMonth, -1); renderHistory(); });
+  $("#histNext").addEventListener("click", function(){ histMonth = shiftMonth(histMonth, 1); renderHistory(); });
+  $("#histList").addEventListener("click", function(){
+    closeModal("#histModal"); viewMonth = histMonth;
+    showView("activity"); document.querySelector('[data-act="list"]').click();
   });
   function csvCell(v){ v = v == null ? "" : String(v); return /[",\n]/.test(v) ? '"' + v.replace(/"/g,'""') + '"' : v; }
   function toCSV(rows){ return rows.map(function(r){ return r.map(csvCell).join(","); }).join("\r\n"); }
