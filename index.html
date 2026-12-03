@@ -1202,8 +1202,9 @@ h1,h2,h3,.big,.bigmoney,.tile .v,.stat strong,.bignum,.amountfield{ font-family:
     else { over = s > b + 0.004; right = over ? fmtSmart(s - b) : fmtSmart(b - s); rlab = over ? "over" : "left"; sub = fmtSmart(s) + " of " + fmt(b); }
     if(hasSubs) sub = "Main: " + sub;
     var mv = shiftNote(k, null); if(mv) sub += ", " + mv;
-    var cr = isSave ? 0 : carryFor(k, LC || calc());
-    if(Math.abs(cr) > 0.5) sub += cr > 0 ? ", " + fmt(cr) + " rolled over" : ", " + fmt(-cr) + " short from last month";
+    var cr = isSave ? 0 : carryShare(k, null, LC || calc()), crAll = isSave ? 0 : carryFor(k, LC || calc());
+    if(cr > 0.5) sub += ", " + fmt(cr) + " rolled over";
+    else if(crAll < -0.5) sub += ", " + fmt(-crAll) + " short from last month" + (hasSubs && Math.abs(cr - crAll) > 0.5 ? (cr < -0.5 ? " (" + fmt(-cr) + " from here)" : ", taken from sub-goals") : "");
     var swp = !isSave && (P().sweep || {})[k];
     if(swp && swp.to) sub += ", leftover to " + segName(swp.to);
     if(isSave){ var sin = sweepParts(k, LC || calc()); if(sin.length) sub += ", includes " + sin.map(function(x){ return fmt(x.amount) + " left from " + segName(x.k); }).join(" and "); }
@@ -1230,6 +1231,7 @@ h1,h2,h3,.big,.bigmoney,.tile .v,.stat strong,.bignum,.amountfield{ font-family:
     }
     sub = (s.auto ? "Auto from " : "From ") + segName(k) + ": " + sub;
     var mv = shiftNote(k, s.id); if(mv) sub += ", " + mv;
+    var cs = carryShare(k, s.id, LC || calc()); if(cs < -0.5) sub += ", " + fmt(-cs) + " less for last month";
     return '<button class="lrow sub' + (over ? " over" : "") + '" data-log="' + k + '" data-sub="' + s.id + '" aria-label="Log ' + esc(s.name || "sub-goal") + '">' +
       '<span class="ico sm" style="--c:' + m.color + '">' + initial(s.name || m.name) + '</span>' +
       '<span class="mid" style="--c:' + m.color + '"><strong>' + esc(s.name || "Sub-goal") + '</strong><small>' + sub + '</small><span class="mini"><i style="width:' + pct.toFixed(1) + '%"></i></span></span>' +
@@ -1242,7 +1244,7 @@ h1,h2,h3,.big,.bigmoney,.tile .v,.stat strong,.bignum,.amountfield{ font-family:
     var sp = spentIn(thisMonth);
     function subIds(k){ var o = {}; subsOf(k).forEach(function(s){ o[s.id] = 1; }); return o; }
     function S(k){ if(!sp[k]) return 0; var ids = subIds(k), t = sp[k].total; for(var id in sp[k].subs){ if(ids[id]) t -= sp[k].subs[id]; } return t; }
-    function B(k){ var b = c.amt[k] || 0; subsOf(k).forEach(function(s){ b -= (c.sub[k] || {})[s.id] || 0; }); return Math.max(0, b) + carryFor(k, c) + shiftNet(thisMonth, k, null); }
+    function B(k){ var b = c.amt[k] || 0; subsOf(k).forEach(function(s){ b -= (c.sub[k] || {})[s.id] || 0; }); return Math.max(0, b) + carryShare(k, null, c) + shiftNet(thisMonth, k, null); }
     var spendKeys = splitKeys().filter(function(k){ return !segMeta(k).save; });
     var budget = Math.round(spendKeys.reduce(function(a, k){ return a + B(k); }, 0)), used = spendKeys.reduce(function(a, k){ return a + S(k); }, 0), left = budget - used;
     var big = $("#heroLeft");
@@ -1254,7 +1256,7 @@ h1,h2,h3,.big,.bigmoney,.tile .v,.stat strong,.bignum,.amountfield{ font-family:
     renderPayCard(c);
     $("#homeCats").innerHTML = spendCats().map(function(k){
       return topRow(k, B(k), S(k), subsOf(k).length > 0) + subsOf(k).map(function(s){
-        return subRow(k, s, ((c.sub[k] || {})[s.id] || 0) + shiftNet(thisMonth, k, s.id), (sp[k] && sp[k].subs[s.id]) || 0);
+        return subRow(k, s, ((c.sub[k] || {})[s.id] || 0) + carryShare(k, s.id, c) + shiftNet(thisMonth, k, s.id), (sp[k] && sp[k].subs[s.id]) || 0);
       }).join("");
     }).join("");
     var recent = state.log.slice().sort(sortEntries).slice(0,4);
@@ -2005,11 +2007,11 @@ h1,h2,h3,.big,.bigmoney,.tile .v,.stat strong,.bignum,.amountfield{ font-family:
   function slotInfo(k, sid, c){
     c = c || LC || calc();
     var sp = spentIn(thisMonth)[k], b, used;
-    if(sid){ b = (c.sub[k] || {})[sid] || 0; used = (sp && sp.subs[sid]) || 0; }
+    if(sid){ b = ((c.sub[k] || {})[sid] || 0) + carryShare(k, sid, c); used = (sp && sp.subs[sid]) || 0; }
     else {
       var ids = {}; b = c.amt[k] || 0;
       subsOf(k).forEach(function(s){ b -= (c.sub[k] || {})[s.id] || 0; ids[s.id] = 1; });
-      b = Math.max(0, b) + carryFor(k, c); used = sp ? sp.total : 0;
+      b = Math.max(0, b) + carryShare(k, null, c); used = sp ? sp.total : 0;
       if(sp) for(var id in sp.subs){ if(ids[id]) used -= sp.subs[id]; }
     }
     var inflow = shiftsIn(thisMonth).reduce(function(a, s){ return a + (s.to === k && sameSub(s.toSub, sid) ? s.amount : 0); }, 0);
@@ -3258,6 +3260,21 @@ h1,h2,h3,.big,.bigmoney,.tile .v,.stat strong,.bignum,.amountfield{ font-family:
       m = shiftMonth(m, 1);
     }
     return (carryCache[k] = Math.round(carry * 100) / 100);
+  }
+
+  // Where a category's carry-over lands this month. Money carried in goes to the main part. Money owed from
+  // last month is taken from the main part and the sub-goals you spend from (not auto or goal-target ones),
+  // in proportion to their budgets, so no single part goes below zero while the others look untouched.
+  function carryShare(k, sid, c){
+    var cr = carryFor(k, c); if(!cr) return 0;
+    if(cr > 0) return sid ? 0 : cr;
+    var main = c.amt[k] || 0, parts = [];
+    subsOf(k).forEach(function(s){ var b = (c.sub[k] || {})[s.id] || 0; main -= b; if(!s.auto && !(num(s.target) > 0) && b > 0) parts.push({ id:s.id, b:b }); });
+    main = Math.max(0, main); if(main > 0) parts.push({ id:null, b:main });
+    var total = parts.reduce(function(a, x){ return a + x.b; }, 0);
+    if(total <= 0) return sid ? 0 : cr;
+    var mine = parts.find(function(x){ return x.id === (sid || null); });
+    return mine ? Math.round(cr * mine.b / total * 100) / 100 : 0;
   }
 
   /* ---------- leftovers moved into a saving category ---------- */
