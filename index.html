@@ -813,8 +813,9 @@ h1,h2,h3,.big,.bigmoney,.tile .v,.stat strong,.bignum,.amountfield{ font-family:
         <div id="catFixedWrap" hidden><span class="field amt wide" style="margin-top:8px"><span>$</span><input id="catFixedAmt" inputmode="decimal" autocomplete="off" placeholder="0" aria-label="Amount per month"><span class="unit">/mo</span></span></div></div>
       <div class="mrow" id="catAcctRow"><div class="label-row">Money goes into</div><div class="chips" id="catAcct"></div></div>
       <div class="mrow" id="catRollRow"><div class="label-row" style="display:flex;align-items:center;gap:8px">What’s left at month end
-        <button class="info" type="button" aria-label="About what’s left" data-tip="Starts fresh: each month resets. Rolls over: unspent money carries into next month. Going over doesn’t take anything from next month. Moves to savings: what’s left is added to next month’s amount to move into the saving category you pick.">i</button></div>
+        <button class="info" type="button" aria-label="About what’s left" data-tip="Starts fresh: each month resets. Rolls over: unspent money carries into next month. Turn on “Overspending comes out of next month” if you want going over to shrink next month too; it’s off unless you turn it on. Moves to savings: what’s left is added to next month’s amount to move into the saving category you pick.">i</button></div>
         <div class="chips" id="catLeft"></div>
+        <label class="trow flat" id="catRollNegWrap" hidden style="margin-top:12px"><span class="grow">Overspending comes out of next month</span><input type="checkbox" class="switch" id="catRollNeg" role="switch"></label>
         <div id="catSweepWrap" hidden><div class="label-row" style="margin-top:12px">Add it to next month’s</div><div class="chips" id="catSweepTo"></div></div></div>
       <div id="catPicker"></div>
     </div>
@@ -1631,8 +1632,9 @@ h1,h2,h3,.big,.bigmoney,.tile .v,.stat strong,.bignum,.amountfield{ font-family:
   function carryAt(k, m, c){
     var start = (P().roll || {})[k]; if(!start || start >= m) return 0;
     var carry = 0, x = start, guard = 0;
-    // Only unspent money carries forward. Going over ends that month at zero, so next month isn't cut.
-    while(x < m && guard++ < 120){ var sp = spentIn(x)[k]; carry = Math.max(0, carry + budgetAt(x, k, c) - (sp ? sp.total : 0)); x = shiftMonth(x, 1); }
+    // Only unspent money carries forward unless the category's "Overspending comes out of next month" switch is on.
+    var neg = rollsNeg(k);
+    while(x < m && guard++ < 120){ var sp = spentIn(x)[k]; carry += budgetAt(x, k, c) - (sp ? sp.total : 0); if(!neg) carry = Math.max(0, carry); x = shiftMonth(x, 1); }
     return Math.round(carry * 100) / 100;
   }
   function sweepPartsAt(k, m, c){
@@ -1681,7 +1683,7 @@ h1,h2,h3,.big,.bigmoney,.tile .v,.stat strong,.bignum,.amountfield{ font-family:
       if(end > 0.004){
         if(roll && roll <= m) went = "rolled into " + monthName(shiftMonth(m, 1));
         else if(sw && sw.to && sw.from <= m) went = "moved to " + segName(sw.to) + " in " + monthName(shiftMonth(m, 1));
-      } else if(end < -0.004 && roll && roll <= m) went = monthName(shiftMonth(m, 1)) + " still gets its full budget";
+      } else if(end < -0.004 && roll && roll <= m) went = rollsNeg(k) ? "taken from " + monthName(shiftMonth(m, 1)) + "’s budget" : monthName(shiftMonth(m, 1)) + " still gets its full budget";
       var subs = [];
       if(sp[k]) Object.keys(sp[k].subs).forEach(function(id){ var so = findSubAny(id); subs.push(fmtSmart(sp[k].subs[id]) + " on " + (so ? so.name || "Sub-goal" : "a removed sub-goal")); });
       spend.push({ k:k, budget:budget, carry:carry, total:total, used:used, end:end, went:went, moves:moveNotes(m, k), subs:subs });
@@ -3053,8 +3055,8 @@ h1,h2,h3,.big,.bigmoney,.tile .v,.stat strong,.bignum,.amountfield{ font-family:
   var catDraft = null, catRemoveArmed = false;
   function openCatEditor(k){
     var m = k ? segMeta(k) : null;
-    catDraft = k ? { k:k, name:m.name, save:m.save, account:m.account || "savings", color:m.color, icon:(state.segDefs[k] || {}).icon || m.icon, roll:!!(P().roll || {})[k], sweep:((P().sweep || {})[k] || {}).to || "", fixed:isFixed(k), fixedAmt:isFixed(k) ? P().fixed[k] : "" }
-                 : { k:null, name:"", save:false, account:"savings", color:PALETTE[Object.keys(state.segDefs).length % PALETTE.length], icon:null, roll:false, sweep:"", fixed:false, fixedAmt:"" };
+    catDraft = k ? { k:k, name:m.name, save:m.save, account:m.account || "savings", color:m.color, icon:(state.segDefs[k] || {}).icon || m.icon, roll:!!(P().roll || {})[k], rollNeg:rollsNeg(k), sweep:((P().sweep || {})[k] || {}).to || "", fixed:isFixed(k), fixedAmt:isFixed(k) ? P().fixed[k] : "" }
+                 : { k:null, name:"", save:false, account:"savings", color:PALETTE[Object.keys(state.segDefs).length % PALETTE.length], icon:null, roll:false, rollNeg:false, sweep:"", fixed:false, fixedAmt:"" };
     $("#catFixedAmt").value = catDraft.fixedAmt || "";
     catRemoveArmed = false;
     $("#catTitle").textContent = k ? "Edit category" : "New category";
@@ -3077,6 +3079,7 @@ h1,h2,h3,.big,.bigmoney,.tile .v,.stat strong,.bignum,.amountfield{ font-family:
     var leftMode = d.sweep ? "move" : d.roll ? "roll" : "fresh";
     $("#catLeft").innerHTML = [["fresh","Starts fresh"],["roll","Rolls over"],["move","Moves to savings"]].map(function(x){ return '<button class="chip" data-left="' + x[0] + '" aria-pressed="' + (x[0] === leftMode) + '">' + x[1] + '</button>'; }).join("");
     $("#catSweepWrap").hidden = leftMode !== "move";
+    $("#catRollNegWrap").hidden = leftMode !== "roll"; $("#catRollNeg").checked = !!d.rollNeg;
     var targets = sweepTargets();
     if(leftMode === "move" && targets.indexOf(d.sweep) < 0) d.sweep = targets[0] || "";
     $("#catSweepTo").innerHTML = targets.length ? targets.map(function(x){ return '<button class="chip" data-sweepto="' + x + '" aria-pressed="' + (d.sweep === x) + '">' + esc(segMeta(x).name) + '</button>'; }).join("")
@@ -3097,6 +3100,7 @@ h1,h2,h3,.big,.bigmoney,.tile .v,.stat strong,.bignum,.amountfield{ font-family:
     catDraft.roll = v === "roll"; catDraft.sweep = v === "move" ? (catDraft.sweep || sweepTargets()[0] || "") : "";
     renderCatEditor(false);
   });
+  $("#catRollNeg").addEventListener("change", function(e){ catDraft.rollNeg = e.target.checked; });
   $("#catSweepTo").addEventListener("click", function(e){ var b = e.target.closest("[data-sweepto]"); if(!b) return; catDraft.sweep = b.dataset.sweepto; renderCatEditor(false); });
   $("#catBudget").addEventListener("click", function(e){ var b = e.target.closest("[data-budget]"); if(!b) return; catDraft.fixed = b.dataset.budget === "fixed"; renderCatEditor(false); if(catDraft.fixed) $("#catFixedAmt").focus(); });
   $("#catFixedAmt").addEventListener("input", function(e){ catDraft.fixedAmt = e.target.value; });
@@ -3118,6 +3122,8 @@ h1,h2,h3,.big,.bigmoney,.tile .v,.stat strong,.bignum,.amountfield{ font-family:
     if(d.save) def.account = d.account;
     P().roll = P().roll || {};
     if(d.roll && !P().roll[k]) P().roll[k] = thisMonth; else if(!d.roll) delete P().roll[k];
+    P().rollNeg = P().rollNeg || {};
+    if(d.roll && d.rollNeg) P().rollNeg[k] = true; else delete P().rollNeg[k];
     P().sweep = P().sweep || {};
     if(d.save || !d.sweep || k === "bills" || sweepTargets().indexOf(d.sweep) < 0) delete P().sweep[k];
     else if(!P().sweep[k]) P().sweep[k] = { to:d.sweep, from:thisMonth };
@@ -3133,7 +3139,7 @@ h1,h2,h3,.big,.bigmoney,.tile .v,.stat strong,.bignum,.amountfield{ font-family:
   function removeCategory(k){
     var nm = segMeta(k).name;
     P().keys = P().keys.filter(function(x){ return x !== k; });
-    delete P().split[k]; delete P().subs[k]; if(P().fixed) delete P().fixed[k]; if(P().roll) delete P().roll[k]; if(P().sweep){ delete P().sweep[k]; for(var sk in P().sweep){ if(P().sweep[sk].to === k) delete P().sweep[sk]; } }
+    delete P().split[k]; delete P().subs[k]; if(P().fixed) delete P().fixed[k]; if(P().roll) delete P().roll[k]; if(P().rollNeg) delete P().rollNeg[k]; if(P().sweep){ delete P().sweep[k]; for(var sk in P().sweep){ if(P().sweep[sk].to === k) delete P().sweep[sk]; } }
     P().bills.forEach(function(b){ if(b.from === k) b.from = "paycheck"; });
     commit(); renderBills(); renderSplits(); update();
     toast("Removed " + nm + ".", "Undo", revert);
@@ -3248,15 +3254,17 @@ h1,h2,h3,.big,.bigmoney,.tile .v,.stat strong,.bignum,.amountfield{ font-family:
   });
 
   /* ---------- rollover ---------- */
+  // Off by default: going over ends the month at zero. On: the overage is taken from next month's budget.
+  function rollsNeg(k){ return !!(P().rollNeg || {})[k]; }
   var carryCache = {};
   function carryFor(k, c){
     if(segMeta(k).save) return Math.round(sweepIn(k, c) * 100) / 100;
     var start = (P().roll || {})[k]; if(!start) return 0;
     if(carryCache[k] != null) return carryCache[k];
-    var carry = 0, m = start, guard = 0;
+    var neg = rollsNeg(k), carry = 0, m = start, guard = 0;
     while(m < thisMonth && guard++ < 60){
       var mp = state.monthPlans[m], budget = mp && mp.budgets && mp.budgets[k] != null ? mp.budgets[k] : (c.amt[k] || 0);
-      var sp = spentIn(m)[k]; carry = Math.max(0, carry + budget - (sp ? sp.total : 0)); // overspending never carries
+      var sp = spentIn(m)[k]; carry += budget - (sp ? sp.total : 0); if(!neg) carry = Math.max(0, carry);
       m = shiftMonth(m, 1);
     }
     return (carryCache[k] = Math.round(carry * 100) / 100);
