@@ -369,6 +369,11 @@ input[type="range"]::-moz-range-thumb{ width:20px; height:20px; border-radius:50
 .progress i{ display:block; height:100%; background:var(--accent); width:0; transition:width .2s; }
 .select{ font:inherit; font-size:.88rem; font-weight:600; color:inherit; background:var(--bg); border:1px solid var(--line); border-radius:10px; padding:6px 8px; max-width:100%; }
 .bill-from{ margin-top:2px; }
+.bill-right{ display:flex; flex-direction:column; align-items:stretch; gap:6px; width:112px; flex:none; }
+.bill-right .amt{ width:auto; }
+.bill-day{ width:100%; }
+.bill-day.unset{ color:var(--muted); font-weight:500; }
+#upcoming .right{ white-space:nowrap; }
 @media (prefers-reduced-motion: reduce){
   .seg, .mini i, .track i, .hero .track i, .sheet, .backdrop, .toast, .switch, .switch::before, .modal{ transition:none !important; }
 }
@@ -568,6 +573,7 @@ h1,h2,h3,.big,.bigmoney,.tile .v,.stat strong,.bignum,.amountfield{ font-family:
         <div class="card" id="homeCats"></div>
         <div id="homeGoalsWrap" hidden><div class="section-row"><h3>Goals</h3><button class="link" data-go="accounts">All goals</button></div><div class="card" id="homeGoals"></div></div>
         <div id="homeRetWrap" hidden><div class="section-row"><h3>Retirement</h3><button class="link" id="retMore">By month</button></div><button class="card pad retcard" id="retCard"></button></div>
+        <div id="upcomingWrap" hidden><div class="section-row"><h3>Coming up</h3><span class="aside" id="upcomingTotal"></span></div><div class="card" id="upcoming"></div></div>
         <div class="section-row"><h3>Recent</h3><button class="link" data-go="activity">See all</button></div>
         <div class="card" id="recent"></div>
       </div>
@@ -598,7 +604,7 @@ h1,h2,h3,.big,.bigmoney,.tile .v,.stat strong,.bignum,.amountfield{ font-family:
       </div>
 
       <div class="section-row"><h3>Recurring payments
-        <button class="info" type="button" aria-label="About recurring payments" data-tip="Bills and subscriptions that repeat every month. “From paycheck” takes it off the top before your categories. Picking a category takes it out of that category’s budget instead, like Netflix out of Personal.">i</button></h3>
+        <button class="info" type="button" aria-label="About recurring payments" data-tip="Bills and subscriptions that repeat every month. “From paycheck” takes it off the top before your categories. Picking a category takes it out of that category’s budget instead, like Netflix out of Personal. Pick the day it comes out to see it under Coming up on Home.">i</button></h3>
         <span class="aside" id="fixedTotal"></span>
       </div>
       <div class="card">
@@ -1260,8 +1266,31 @@ h1,h2,h3,.big,.bigmoney,.tile .v,.stat strong,.bignum,.amountfield{ font-family:
         return subRow(k, s, ((c.sub[k] || {})[s.id] || 0) + carryShare(k, s.id, c) + shiftNet(thisMonth, k, s.id), (sp[k] && sp[k].subs[s.id]) || 0);
       }).join("");
     }).join("");
-    var recent = state.log.slice().sort(sortEntries).slice(0,4);
+    renderUpcoming();
+    var today = todayStr(), recent = state.log.filter(function(e){ return e.date <= today; }).sort(sortEntries).slice(0,4);
     $("#recent").innerHTML = recent.length ? recent.map(function(e){ return entryRow(e, false); }).join("") : '<div class="empty">Nothing logged yet. Tap + to add a purchase.</div>';
+  }
+  // Recurring payments with a set day, in the order they come out over the next month.
+  function nextCharge(day){
+    var n = new Date(), y = n.getFullYear(), m = n.getMonth();
+    function at(y, m){ var dim = new Date(y, m + 1, 0).getDate(), d = new Date(y, m, Math.min(day, dim)); return d; }
+    var d = at(y, m); if(d.getDate() < n.getDate()) d = at(y, m + 1);
+    return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate());
+  }
+  function renderUpcoming(){
+    var list = P().bills.filter(function(b){ return +b.day > 0 && billAmt(b) > 0; }).map(function(b){
+      var date = nextCharge(+b.day); return { b:b, date:date, days:daysUntil(date) };
+    }).sort(function(a, z){ return a.days - z.days || billAmt(z.b) - billAmt(a.b); });
+    $("#upcomingWrap").hidden = !list.length; if(!list.length) return;
+    var week = list.filter(function(x){ return x.days <= 7; }).reduce(function(a, x){ return a + billAmt(x.b); }, 0);
+    $("#upcomingTotal").textContent = week > 0 ? fmt2(week) + " in the next week" : "";
+    $("#upcoming").innerHTML = list.slice(0, 5).map(function(x){
+      var b = x.b, meta = isPaycheckBill(b) ? BUILTIN.bills : segMeta(b.from);
+      var when = x.days === 0 ? "Today" : x.days === 1 ? "Tomorrow" : parseDate(x.date).toLocaleDateString("en-US",{ weekday:"short", month:"short", day:"numeric" }) + ", in " + x.days + " days";
+      return '<div class="lrow"><span class="ico" style="--c:' + meta.color + '">' + initial(b.name || "Bill") + '</span>' +
+        '<span class="mid"><strong>' + esc(b.name || "Recurring payment") + '</strong><small>' + esc(when) + '</small></span>' +
+        '<span class="right">' + fmt2(billAmt(b)) + '</span></div>';
+    }).join("") + (list.length > 5 ? '<button class="lrow addrow" data-go="plan"><span class="mid">' + plural(list.length - 5, "more") + ' this month</span></button>' : '');
   }
   $("#homeCats").addEventListener("click", function(e){ var b = e.target.closest("[data-log]"); if(b) openSheet(b.dataset.log, b.dataset.sub || null, b); });
 
@@ -1356,14 +1385,22 @@ h1,h2,h3,.big,.bigmoney,.tile .v,.stat strong,.bignum,.amountfield{ font-family:
       return '<div class="lrow" data-id="' + b.id + '"><span class="ico" style="--c:' + bm.color + '">' + initial(b.name || "Bill") + '</span>' +
         '<span class="mid"><input class="name-input" data-k="name" autocomplete="off" placeholder="Name, like Phone or Netflix" aria-label="Payment name" value="' + esc(b.name) + '">' +
         '<select class="select bill-from" data-k="from" aria-label="Paid from">' + ['<option value="paycheck">From paycheck</option>'].concat(splitKeys().map(function(k){ return '<option value="' + k + '"' + (b.from === k ? ' selected' : '') + '>From ' + esc(segName(k)) + '</option>'; })).join("") + '</select></span>' +
-        '<span class="field amt"><span>$</span><input data-k="amount" inputmode="decimal" autocomplete="off" placeholder="0" aria-label="Monthly amount" value="' + esc(b.amount) + '"></span>' +
+        '<span class="bill-right"><span class="field amt"><span>$</span><input data-k="amount" inputmode="decimal" autocomplete="off" placeholder="0" aria-label="Monthly amount" value="' + esc(b.amount) + '"></span>' +
+        dayPicker(b) + '</span>' +
         '<button class="x" data-rm="' + b.id + '" aria-label="Remove bill">×</button></div>';
     }).join("");
+  }
+  // Day of the month a recurring payment comes out. Empty means no set day (logged on the 1st, as before).
+  function dayPicker(b){
+    var d = +b.day || 0, opts = '<option value="">No set day</option>';
+    for(var i = 1; i <= 31; i++) opts += '<option value="' + i + '"' + (i === d ? ' selected' : '') + '>On the ' + ordinal(i) + '</option>';
+    return '<select class="select bill-day' + (d ? '' : ' unset') + '" data-k="day" aria-label="Day of the month it comes out">' + opts + '</select>';
   }
   $("#bills").addEventListener("input", function(e){
     var row = e.target.closest(".lrow"); if(!row) return;
     var b = P().bills.find(function(x){ return x.id === row.dataset.id; }); if(!b) return;
-    b[e.target.dataset.k] = e.target.value;
+    if(e.target.dataset.k === "day"){ if(e.target.value) b.day = +e.target.value; else delete b.day; e.target.classList.toggle("unset", !e.target.value); }
+    else b[e.target.dataset.k] = e.target.value;
     if(e.target.dataset.k === "from") b.since = thisMonth;
     save(); update();
   });
@@ -2886,7 +2923,7 @@ h1,h2,h3,.big,.bigmoney,.tile .v,.stat strong,.bignum,.amountfield{ font-family:
         var ex = state.log.find(function(e){ return e.rec === b.id && monthOf(e.date) === ym; });
         var dim = new Date(+ym.slice(0,4), +ym.slice(5,7), 0).getDate(), day = Math.min(Math.max(1, +b.day || 1), dim);
         if(!skip){
-          if(ex){ if(ym === thisMonth && (ex.amount !== amt || ex.cat !== cat || ex.name !== b.name)){ ex.amount = amt; ex.cat = cat; ex.name = b.name; changed = true; } }
+          if(ex){ if(ym === thisMonth && (ex.amount !== amt || ex.cat !== cat || ex.name !== b.name || ex.date !== ym + "-" + pad(day))){ ex.amount = amt; ex.cat = cat; ex.name = b.name; ex.date = ym + "-" + pad(day); changed = true; } }
           else { state.log.push({ id:uid(), ts:Date.now(), date:ym + "-" + pad(day), amount:amt, cat:cat, name:b.name || "Recurring payment", note:"Recurring", auto:true, rec:b.id }); changed = true; }
         }
         m = shiftMonth(m, 1);
