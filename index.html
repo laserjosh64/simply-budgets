@@ -584,6 +584,7 @@ h1,h2,h3,.big,.bigmoney,.tile .v,.stat strong,.bignum,.amountfield{ font-family:
         <div id="bar" class="bar" role="img" aria-label="Your plan"></div>
         <ul id="legend" class="legend"></ul>
         <p id="planNote" class="note"></p>
+        <button class="link" id="payMonthBtn" type="button">Different pay this month?</button>
       </div>
 
       <div class="section-row"><h3>Taken out of your paycheck
@@ -626,6 +627,15 @@ h1,h2,h3,.big,.bigmoney,.tile .v,.stat strong,.bignum,.amountfield{ font-family:
           <span class="pill" id="splitPill"></span>
           <span class="sfoot-act"><button class="link" id="revert">Revert</button><button class="link" id="resetSplit">Reset</button></span>
         </div>
+      </div>
+
+      <div class="section-row"><h3>Last month’s overspending
+        <button class="info" type="button" aria-label="About starting fresh" data-tip="When a category’s “Overspending comes out of next month” switch is on, going over takes the extra out of the next month’s budget. Start fresh sets that to $0 for this month, for every category or just one. Your purchases, account balances and plan don’t change, and you can undo it.">i</button></h3>
+      </div>
+      <div class="card pad" id="freshCard">
+        <p class="gline" id="freshLine" style="margin:0"></p>
+        <div id="freshDone"></div>
+        <button class="btn soft" id="freshBtn" style="margin-top:12px">Start fresh this month</button>
       </div>
 
       <div class="section-row"><h3>Saved budgets
@@ -860,6 +870,33 @@ h1,h2,h3,.big,.bigmoney,.tile .v,.stat strong,.bignum,.amountfield{ font-family:
   </div>
 </div>
 
+<div class="modal" id="freshModal" role="dialog" aria-modal="true" aria-labelledby="freshTitle">
+  <div class="in">
+    <div class="mhead"><h2 id="freshTitle">Start fresh this month</h2><button class="x" id="freshClose" aria-label="Close">×</button></div>
+    <p class="gline" id="freshIntro" style="margin:0 0 12px"></p>
+    <div class="card" id="freshList"></div>
+    <div id="freshPickWrap"><div class="section-row"><h3>Start fresh in</h3></div>
+    <div class="chips" id="freshPick"></div></div>
+    <div class="card pad" id="freshSum" style="margin-top:16px"></div>
+    <button class="btn" id="freshGo" style="margin-top:16px">Start fresh</button>
+  </div>
+</div>
+
+<div class="modal" id="payMonthModal" role="dialog" aria-modal="true" aria-labelledby="pmTitle">
+  <div class="in">
+    <div class="mhead"><h2 id="pmTitle">Pay for one month</h2><button class="x" id="pmClose" aria-label="Close">×</button></div>
+    <div class="card pad">
+      <div class="label-row">Which month</div>
+      <div class="chips" id="pmMonths" style="margin:8px 0 14px"></div>
+      <div class="label-row" id="pmLabel">Take-home for the whole month</div>
+      <span class="field amt wide" style="margin-top:8px"><span>$</span><input id="pmAmt" inputmode="decimal" autocomplete="off" placeholder="0" aria-label="Take-home pay for this month"></span>
+      <p class="gline" id="pmNote"></p>
+    </div>
+    <button class="btn" id="pmSave" style="margin-top:16px">Use this amount</button>
+    <button class="btn outline" id="pmClear">Go back to regular pay</button>
+  </div>
+</div>
+
 <div class="modal" id="retModal" role="dialog" aria-modal="true" aria-labelledby="retTitle">
   <div class="in">
     <div class="mhead"><h2 id="retTitle">Retirement</h2><button class="x" id="retClose" aria-label="Close">×</button></div>
@@ -982,7 +1019,7 @@ h1,h2,h3,.big,.bigmoney,.tile .v,.stat strong,.bignum,.amountfield{ font-family:
     return {
       v:2, name:"", pay:{ amount:"", freq:"month", deductions:[] }, plan:defaultPlan(), segDefs:{},
       acct:{ checking:"", savings:"", emergency:"", card:"", payday:"", cardDue:"", notes:"", updated:null, confirmedAt:{}, spendFrom:"checking", cardApr:"", cardMin:"", lastPay:"" },
-      log:[], history:[], saved:[], proj:{ freq:"month", years:["","",""], apy:"", track:"all", subs:true }, monthPlans:{}, autoSkips:{}, recon:{ last:null, snooze:null }, bankHist:[], seenTx:{}, rules:{}, recDismiss:{}, ocr:{ names:{}, items:{}, totals:{} }, goals:[], debts:[], debtCfg:{ method:"snowball", monthly:"" }, payLog:[], paydayDone:{}, transfers:[], retire:{ start:"", from:"", since:"", hist:{} }, shifts:{}, installDismissed:false
+      log:[], history:[], saved:[], proj:{ freq:"month", years:["","",""], apy:"", track:"all", subs:true }, monthPlans:{}, autoSkips:{}, recon:{ last:null, snooze:null }, bankHist:[], seenTx:{}, rules:{}, recDismiss:{}, ocr:{ names:{}, items:{}, totals:{} }, goals:[], debts:[], debtCfg:{ method:"snowball", monthly:"" }, payLog:[], paydayDone:{}, transfers:[], retire:{ start:"", from:"", since:"", hist:{} }, shifts:{}, fresh:{}, payMonth:{}, installDismissed:false
     };
   }
   function load(){
@@ -1019,7 +1056,7 @@ h1,h2,h3,.big,.bigmoney,.tile .v,.stat strong,.bignum,.amountfield{ font-family:
         v:2, name:s.name || "", pay:(function(){ var pp = Object.assign(d.pay, s.pay || {}); if(!Array.isArray(pp.deductions)) pp.deductions = []; return pp; })(), plan:plan, segDefs:s.segDefs || {},
         acct:acct0, log:Array.isArray(s.log) ? s.log : [], goals:goals0, debts:Array.isArray(s.debts) ? s.debts : [], debtCfg:Object.assign({ method:"snowball", monthly:"" }, s.debtCfg || {}), payLog:Array.isArray(s.payLog) ? s.payLog : [], paydayDone:s.paydayDone || {}, transfers:Array.isArray(s.transfers) ? s.transfers : [], retire:Object.assign({ start:"", from:"", since:"", hist:{} }, s.retire || {}),
         history:Array.isArray(s.history) ? s.history : [], saved:Array.isArray(s.saved) ? s.saved : [],
-        proj:proj, monthPlans:s.monthPlans || {}, autoSkips:s.autoSkips || {}, recon:Object.assign({ last:null, snooze:null }, s.recon || {}), bankHist:Array.isArray(s.bankHist) ? s.bankHist : [], seenTx:s.seenTx || {}, rules:s.rules || {}, recDismiss:s.recDismiss || {}, ocr:Object.assign({ names:{}, items:{}, totals:{} }, s.ocr || {}), shifts:(s.shifts && typeof s.shifts === "object") ? s.shifts : {}, installDismissed:!!s.installDismissed
+        proj:proj, monthPlans:s.monthPlans || {}, autoSkips:s.autoSkips || {}, recon:Object.assign({ last:null, snooze:null }, s.recon || {}), bankHist:Array.isArray(s.bankHist) ? s.bankHist : [], seenTx:s.seenTx || {}, rules:s.rules || {}, recDismiss:s.recDismiss || {}, ocr:Object.assign({ names:{}, items:{}, totals:{} }, s.ocr || {}), shifts:(s.shifts && typeof s.shifts === "object") ? s.shifts : {}, fresh:(s.fresh && typeof s.fresh === "object") ? s.fresh : {}, payMonth:(s.payMonth && typeof s.payMonth === "object") ? s.payMonth : {}, installDismissed:!!s.installDismissed
       };
     }catch(e){ return defaults(); }
   }
@@ -1066,6 +1103,9 @@ h1,h2,h3,.big,.bigmoney,.tile .v,.stat strong,.bignum,.amountfield{ font-family:
   function grossMode(){ return deds().length > 0; }
   function dedAmount(d, gross){ var v = num(d.value); return d.type === "pct" ? gross * v / 100 : v; }
   function dedTotal(){ var g = num(state.pay.amount); return deds().reduce(function(a, d){ return a + dedAmount(d, g); }, 0); }
+  function regularMonthly(){ return netPerPaycheck() * (FREQ[state.pay.freq] || 1); }
+  // Take-home pay entered for one month only (Plan > "Different pay this month?"). Regular pay is left alone.
+  function monthPayFor(ym){ var v = (state.payMonth || {})[ym]; return v == null || String(v).trim() === "" ? null : Math.max(0, num(v)); }
   function netPerPaycheck(){ var g = num(state.pay.amount); return grossMode() ? Math.max(0, g - dedTotal()) : g; }
   function isPaycheckBill(b){ return !b.from || b.from === "paycheck" || splitKeys().indexOf(b.from) < 0; }
   function spendCats(){ return (P().bills.some(isPaycheckBill) ? ["bills"] : []).concat(splitKeys()); }
@@ -1082,7 +1122,7 @@ h1,h2,h3,.big,.bigmoney,.tile .v,.stat strong,.bignum,.amountfield{ font-family:
 
   function calc(){
     var p = P();
-    var monthly = netPerPaycheck() * (FREQ[state.pay.freq] || 1);
+    var monthly = monthPayFor(thisMonth); if(monthly == null) monthly = regularMonthly();
     var gas = 0, bills = p.bills.reduce(function(a,b){ return a + (isPaycheckBill(b) ? billAmt(b) : 0); }, 0);
     var keys = splitKeys(), amt = { bills:bills }, sub = {}, fixedCats = 0;
     keys.forEach(function(k){ if(isFixed(k)){ amt[k] = num(p.fixed[k]); fixedCats += amt[k]; } });
@@ -1325,7 +1365,9 @@ h1,h2,h3,.big,.bigmoney,.tile .v,.stat strong,.bignum,.amountfield{ font-family:
           '<span>' + esc(s.k === "free" ? "Unassigned" : segName(s.k)) + '</span><b>' + fmt(s.v) + '</b></li>';
       }).join("");
       if(c.short > 0){ note.className = "note warn"; note.textContent = "Fixed costs are " + fmt(c.short) + " more than your pay."; }
-      else { note.className = "note"; note.textContent = (grossMode() ? "Take-home after deductions: " + fmt2(netPerPaycheck()) + (state.pay.freq !== "month" ? " per paycheck, about " + fmt(c.monthly) + " a month." : " a month.") : (state.pay.freq !== "month" ? "About " + fmt(c.monthly) + " a month." : "")); }
+      else { note.className = "note"; note.textContent = (grossMode() ? "Take-home after deductions: " + fmt2(netPerPaycheck()) + (state.pay.freq !== "month" ? " per paycheck, about " + fmt(regularMonthly()) + " a month." : " a month.") : (state.pay.freq !== "month" ? "About " + fmt(regularMonthly()) + " a month." : "")); }
+      var pm = monthPayFor(thisMonth);
+      if(pm != null){ note.className = "note"; note.textContent = monthName(thisMonth) + " only: your categories split " + fmt(pm) + " instead of your regular " + fmt(regularMonthly()) + " a month."; }
     }
     c.keys.forEach(function(k){
       var p = document.getElementById("pct-" + k), v = document.getElementById("val-" + k);
@@ -1634,7 +1676,8 @@ h1,h2,h3,.big,.bigmoney,.tile .v,.stat strong,.bignum,.amountfield{ font-family:
     var carry = 0, x = start, guard = 0;
     // Only unspent money carries forward unless the category's "Overspending comes out of next month" switch is on.
     var neg = rollsNeg(k);
-    while(x < m && guard++ < 120){ var sp = spentIn(x)[k]; carry += budgetAt(x, k, c) - (sp ? sp.total : 0); if(!neg) carry = Math.max(0, carry); x = shiftMonth(x, 1); }
+    while(x < m && guard++ < 120){ if(freshAt(x, k) && carry < 0) carry = 0; var sp = spentIn(x)[k]; carry += budgetAt(x, k, c) - (sp ? sp.total : 0); if(!neg) carry = Math.max(0, carry); x = shiftMonth(x, 1); }
+    if(freshAt(m, k) && carry < 0) carry = 0;
     return Math.round(carry * 100) / 100;
   }
   function sweepPartsAt(k, m, c){
@@ -1683,7 +1726,7 @@ h1,h2,h3,.big,.bigmoney,.tile .v,.stat strong,.bignum,.amountfield{ font-family:
       if(end > 0.004){
         if(roll && roll <= m) went = "rolled into " + monthName(shiftMonth(m, 1));
         else if(sw && sw.to && sw.from <= m) went = "moved to " + segName(sw.to) + " in " + monthName(shiftMonth(m, 1));
-      } else if(end < -0.004 && roll && roll <= m) went = rollsNeg(k) ? "taken from " + monthName(shiftMonth(m, 1)) + "’s budget" : monthName(shiftMonth(m, 1)) + " still gets its full budget";
+      } else if(end < -0.004 && roll && roll <= m) went = rollsNeg(k) ? (freshAt(shiftMonth(m, 1), k) ? "cleared with Start fresh in " + monthName(shiftMonth(m, 1)) : "taken from " + monthName(shiftMonth(m, 1)) + "’s budget") : monthName(shiftMonth(m, 1)) + " still gets its full budget";
       var subs = [];
       if(sp[k]) Object.keys(sp[k].subs).forEach(function(id){ var so = findSubAny(id); subs.push(fmtSmart(sp[k].subs[id]) + " on " + (so ? so.name || "Sub-goal" : "a removed sub-goal")); });
       spend.push({ k:k, budget:budget, carry:carry, total:total, used:used, end:end, went:went, moves:moveNotes(m, k), subs:subs });
@@ -3257,18 +3300,24 @@ h1,h2,h3,.big,.bigmoney,.tile .v,.stat strong,.bignum,.amountfield{ font-family:
   // Off by default: going over ends the month at zero. On: the overage is taken from next month's budget.
   function rollsNeg(k){ return !!(P().rollNeg || {})[k]; }
   var carryCache = {};
-  function carryFor(k, c){
+  // raw: ignore Start fresh, to show what would carry without it.
+  function carryFor(k, c, raw){
     if(segMeta(k).save) return Math.round(sweepIn(k, c) * 100) / 100;
     var start = (P().roll || {})[k]; if(!start) return 0;
-    if(carryCache[k] != null) return carryCache[k];
+    if(!raw && carryCache[k] != null) return carryCache[k];
     var neg = rollsNeg(k), carry = 0, m = start, guard = 0;
     while(m < thisMonth && guard++ < 60){
+      if(!raw && freshAt(m, k) && carry < 0) carry = 0;
       var mp = state.monthPlans[m], budget = mp && mp.budgets && mp.budgets[k] != null ? mp.budgets[k] : (c.amt[k] || 0);
       var sp = spentIn(m)[k]; carry += budget - (sp ? sp.total : 0); if(!neg) carry = Math.max(0, carry);
       m = shiftMonth(m, 1);
     }
-    return (carryCache[k] = Math.round(carry * 100) / 100);
+    if(!raw && freshAt(thisMonth, k) && carry < 0) carry = 0;
+    carry = Math.round(carry * 100) / 100;
+    return raw ? carry : (carryCache[k] = carry);
   }
+  // Start fresh: overspending carried into month ym is set to $0 for these categories. Money left over still carries.
+  function freshAt(ym, k){ var f = (state.fresh || {})[ym]; return !!(f && f[k]); }
 
   // Where a category's carry-over lands this month. Money carried in goes to the main part. Money owed from
   // last month is taken from the main part and the sub-goals you spend from (not auto or goal-target ones),
@@ -3284,6 +3333,114 @@ h1,h2,h3,.big,.bigmoney,.tile .v,.stat strong,.bignum,.amountfield{ font-family:
     var mine = parts.find(function(x){ return x.id === (sid || null); });
     return mine ? Math.round(cr * mine.b / total * 100) / 100 : 0;
   }
+
+  /* ---------- start fresh: clear last month's overspending from this month ---------- */
+  // Only changes the budget math for this month. Purchases, account balances and the plan stay as they are.
+  var freshPick = "all";
+  function freshOwed(){
+    var c = LC || calc(), out = [];
+    splitKeys().forEach(function(k){
+      if(segMeta(k).save || freshAt(thisMonth, k)) return;
+      var cr = carryFor(k, c, true); if(cr < -0.5) out.push({ k:k, amount:-cr });
+    });
+    return out;
+  }
+  function freshCleared(){
+    var c = LC || calc(), f = state.fresh[thisMonth] || {}, out = [];
+    Object.keys(f).forEach(function(k){ if(state.segDefs[k] || BUILTIN[k]) out.push({ k:k, amount:Math.max(0, -carryFor(k, c, true)), on:f[k] }); });
+    return out;
+  }
+  function renderFresh(){
+    var owed = freshOwed(), done = freshCleared(), last = monthName(shiftMonth(thisMonth, -1)), now = monthName(thisMonth);
+    var total = owed.reduce(function(a, x){ return a + x.amount; }, 0);
+    $("#freshLine").textContent = owed.length
+      ? fmt(total) + " of " + last + "’s overspending is coming out of " + now + "’s budget (" + owed.map(function(x){ return segName(x.k) + " " + fmt(x.amount); }).join(", ") + ")."
+      : (done.length ? "Nothing else from " + last + " is coming out of " + now + "’s budget." : "Nothing from " + last + " is coming out of " + now + "’s budget.");
+    $("#freshDone").innerHTML = done.map(function(x){
+      return '<div class="trow flat"><span class="grow">Started fresh in ' + esc(segName(x.k)) + '<small style="display:block;font-weight:400;color:var(--muted)">' + fmt(x.amount) + ' back in ' + esc(now) + '’s budget</small></span><button class="link" data-fresh-undo="' + esc(x.k) + '">Undo</button></div>';
+    }).join("");
+    $("#freshBtn").hidden = !owed.length;
+  }
+  function renderFreshModal(){
+    var owed = freshOwed(), last = monthName(shiftMonth(thisMonth, -1)), now = monthName(thisMonth);
+    if(freshPick !== "all" && !owed.some(function(x){ return x.k === freshPick; })) freshPick = "all";
+    $("#freshIntro").textContent = owed.length ? "Going over in " + last + " is taking money out of " + now + "’s budget here:" : "Nothing from " + last + " is coming out of " + now + "’s budget.";
+    $("#freshList").innerHTML = owed.map(function(x){
+      var m = segMeta(x.k);
+      return '<div class="lrow"><span class="ico" style="--c:' + m.color + '">' + m.e + '</span><span class="mid"><strong>' + esc(m.name) + '</strong><small>' + fmt(x.amount) + ' less this month</small></span></div>';
+    }).join("");
+    $("#freshList").hidden = !owed.length;
+    $("#freshPickWrap").hidden = owed.length < 2;
+    $("#freshPick").innerHTML = '<button class="chip" data-fpick="all" aria-pressed="' + (freshPick === "all") + '">All categories</button>' +
+      owed.map(function(x){ return '<button class="chip" data-fpick="' + esc(x.k) + '" aria-pressed="' + (freshPick === x.k) + '">' + esc(segName(x.k)) + '</button>'; }).join("");
+    var chosen = owed.filter(function(x){ return freshPick === "all" || x.k === freshPick; });
+    var amt = chosen.reduce(function(a, x){ return a + x.amount; }, 0);
+    $("#freshSum").hidden = !owed.length;
+    $("#freshSum").innerHTML = owed.length ? '<p style="margin:0"><strong>' + fmt(amt) + '</strong> goes back into ' + esc(now) + '’s budget' + (chosen.length === 1 ? ' for ' + esc(segName(chosen[0].k)) : '') + '.</p>' +
+      '<p class="gline">Rollover from ' + esc(last) + ' becomes $0 for ' + (chosen.length === 1 ? esc(segName(chosen[0].k)) : 'these categories') + '. Your purchases, account balances and regular plan don’t change, and money you didn’t spend still rolls over. You can undo this.</p>' : "";
+    $("#freshGo").disabled = !chosen.length;
+    $("#freshGo").textContent = chosen.length > 1 ? "Start fresh in all " + chosen.length + " categories" : (chosen.length ? "Start fresh in " + segName(chosen[0].k) : "Start fresh");
+  }
+  function setFresh(f){
+    if(f && Object.keys(f).length) state.fresh[thisMonth] = f; else delete state.fresh[thisMonth];
+    save(); update();
+  }
+  $("#freshBtn").addEventListener("click", function(){ freshPick = "all"; renderFreshModal(); openModal("#freshModal"); });
+  $("#freshClose").addEventListener("click", function(){ closeModal("#freshModal"); });
+  $("#freshPick").addEventListener("click", function(e){ var b = e.target.closest("[data-fpick]"); if(!b) return; freshPick = b.dataset.fpick; renderFreshModal(); });
+  $("#freshGo").addEventListener("click", function(){
+    var owed = freshOwed().filter(function(x){ return freshPick === "all" || x.k === freshPick; }); if(!owed.length) return;
+    var before = state.fresh[thisMonth] ? JSON.parse(JSON.stringify(state.fresh[thisMonth])) : null, f = Object.assign({}, before || {}), day = todayStr();
+    var amt = owed.reduce(function(a, x){ f[x.k] = day; return a + x.amount; }, 0);
+    setFresh(f); closeModal("#freshModal");
+    toast("Started fresh: " + fmt(amt) + " back in " + monthName(thisMonth) + "’s budget.", "Undo", function(){ setFresh(before); toast("Undone."); });
+  });
+  $("#freshDone").addEventListener("click", function(e){
+    var b = e.target.closest("[data-fresh-undo]"); if(!b) return;
+    var f = Object.assign({}, state.fresh[thisMonth] || {}), k = b.dataset.freshUndo, was = f[k];
+    delete f[k]; setFresh(f);
+    toast(segName(k) + " is back to taking " + monthName(shiftMonth(thisMonth, -1)) + "’s overspending.", "Undo", function(){ var g = Object.assign({}, state.fresh[thisMonth] || {}); g[k] = was; setFresh(g); });
+  });
+
+  /* ---------- pay for a single month ---------- */
+  var pmMonth = thisMonth;
+  function renderPayMonth(){
+    var pm = monthPayFor(thisMonth), nx = monthPayFor(shiftMonth(thisMonth, 1));
+    $("#payMonthBtn").textContent = pm != null ? monthName(thisMonth) + " pay: " + fmt(pm) + ". Change" : (nx != null ? monthName(shiftMonth(thisMonth, 1)) + " pay: " + fmt(nx) + ". Change" : "Different pay this month?");
+  }
+  function renderPmModal(){
+    var nx = shiftMonth(thisMonth, 1), cur = monthPayFor(pmMonth);
+    $("#pmMonths").innerHTML = [thisMonth, nx].map(function(m){ return '<button class="chip" data-pm="' + m + '" aria-pressed="' + (m === pmMonth) + '">' + (m === thisMonth ? "This month" : "Next month") + ' (' + monthName(m) + ')</button>'; }).join("");
+    $("#pmLabel").textContent = "Take-home for all of " + monthName(pmMonth);
+    $("#pmAmt").value = cur != null ? state.payMonth[pmMonth] : "";
+    $("#pmClear").hidden = cur == null;
+    pmNote();
+  }
+  function pmNote(){
+    var reg = regularMonthly(), v = $("#pmAmt").value.trim();
+    var bits = ["Your regular pay works out to about " + fmt(reg) + " a month and stays as it is."];
+    if(v !== "" && num(v) > 0){ var d = num(v) - reg; bits.push("Your categories will split " + fmt(num(v)) + " in " + monthName(pmMonth) + (Math.abs(d) >= 1 ? ", " + fmt(Math.abs(d)) + (d < 0 ? " less" : " more") + " than usual." : ".")); }
+    bits.push("Add up every paycheck you’ll get that month, after deductions.");
+    $("#pmNote").textContent = bits.join(" ");
+  }
+  $("#payMonthBtn").addEventListener("click", function(){
+    pmMonth = monthPayFor(thisMonth) == null && monthPayFor(shiftMonth(thisMonth, 1)) != null ? shiftMonth(thisMonth, 1) : thisMonth;
+    renderPmModal(); openModal("#payMonthModal");
+  });
+  $("#pmClose").addEventListener("click", function(){ closeModal("#payMonthModal"); });
+  $("#pmMonths").addEventListener("click", function(e){ var b = e.target.closest("[data-pm]"); if(!b) return; pmMonth = b.dataset.pm; renderPmModal(); });
+  $("#pmAmt").addEventListener("input", pmNote);
+  $("#pmSave").addEventListener("click", function(){
+    var v = $("#pmAmt").value.trim();
+    if(!(num(v) > 0)){ toast("Enter what you’ll take home in " + monthName(pmMonth) + "."); $("#pmAmt").focus(); return; }
+    var before = state.payMonth[pmMonth], m = pmMonth;
+    state.payMonth[m] = String(Math.round(num(v) * 100) / 100); save(); closeModal("#payMonthModal"); update();
+    toast(monthName(m) + " pay set to " + fmt(num(v)) + ".", "Undo", function(){ if(before == null) delete state.payMonth[m]; else state.payMonth[m] = before; save(); update(); });
+  });
+  $("#pmClear").addEventListener("click", function(){
+    var m = pmMonth, before = state.payMonth[m]; delete state.payMonth[m]; save(); closeModal("#payMonthModal"); update();
+    toast(monthName(m) + " is back to your regular pay.", "Undo", function(){ state.payMonth[m] = before; save(); update(); });
+  });
 
   /* ---------- leftovers moved into a saving category ---------- */
   function budgetIn(m, k, c){ var mp = state.monthPlans[m]; return mp && mp.budgets && mp.budgets[k] != null ? mp.budgets[k] : (c.amt[k] || 0); }
@@ -3871,7 +4028,7 @@ h1,h2,h3,.big,.bigmoney,.tile .v,.stat strong,.bignum,.amountfield{ font-family:
     recordMonthPlan(c);
     syncAuto(c);
     syncRecurring(); syncRetire();
-    renderLoans(); renderRetireCard(); renderHome(c); renderWeekly(); renderPlanNumbers(c); renderActivity(); renderAccounts(c); renderSaved();
+    renderLoans(); renderRetireCard(); renderHome(c); renderWeekly(); renderPlanNumbers(c); renderFresh(); renderPayMonth(); renderActivity(); renderAccounts(c); renderSaved();
     if(actMode === "months") renderMonths();
     if(accMode === "projection") renderProjection(c);
   }
