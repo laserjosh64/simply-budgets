@@ -161,6 +161,10 @@ button.lrow:active{ background:color-mix(in srgb, var(--ink) 6%, transparent); }
 .note{ margin:12px 0 0; font-size:.9rem; color:var(--muted); }
 .note:empty{ display:none; }
 .warn{ color:var(--danger); font-weight:600; }
+.pendnote{ margin-top:10px; font-size:.92rem; line-height:1.45; }
+.pendnote p{ margin:0; }
+.pendnote p + p{ margin-top:6px; }
+.pendnote small{ display:block; color:var(--muted); margin-top:6px; font-size:.82rem; }
 .name-input{ border:0; background:transparent; font:inherit; font-weight:600; color:inherit; width:100%; min-width:0; outline:none; padding:6px 0; border-bottom:1px dashed transparent; }
 .name-input:focus{ border-bottom-color:var(--accent); }
 .name-input::placeholder{ color:var(--muted); font-weight:500; }
@@ -720,6 +724,7 @@ h1,h2,h3,.big,.bigmoney,.tile .v,.stat strong,.bignum,.amountfield{ font-family:
           <label class="tile"><span class="t">Emergency</span><span class="v"><span>$</span><input data-acct="emergency" inputmode="decimal" autocomplete="off" placeholder="0"></span><small class="tsub" data-tsub="emergency"></small></label>
           <label class="tile"><span class="t">Card owed</span><span class="v"><span>$</span><input data-acct="card" inputmode="decimal" autocomplete="off" placeholder="0"></span><small class="tsub" data-tsub="card"></small></label>
         </div>
+        <div class="card pad gap pendnote" id="pendingNote" hidden></div>
         <div class="stats" id="stats"></div>
         <div id="soAcct" class="card pad gap socard"></div>
         <div class="card pad gap"><div class="label-row">Purchases come out of
@@ -1921,6 +1926,7 @@ h1,h2,h3,.big,.bigmoney,.tile .v,.stat strong,.bignum,.amountfield{ font-family:
       if(sub) sub.textContent = L.changes[k] ? "Updated by " + plural(L.changes[k], "log") : (L.has[k] && a.confirmedAt[k] ? "As of " + fmtDay(dayOfTs(a.confirmedAt[k])) : "");
     });
     var b = L.bal, cash = (L.has.checking ? b.checking : 0) + (L.has.savings ? b.savings : 0) + (L.has.emergency ? b.emergency : 0), card = L.has.card ? b.card : 0;
+    renderPending(L);
     $("#stats").innerHTML = '<div class="stat"><small>Total cash</small><strong>' + fmt(cash) + '</strong></div><div class="stat"><small>After card is paid</small><strong>' + fmt(cash - card) + '</strong></div>';
     $("#updated").textContent = "";
     var pdi = document.querySelector('[data-acct="payday"]'); if(pdi && document.activeElement !== pdi && pdi.value !== (a.payday || "")) pdi.value = a.payday || "";
@@ -1935,6 +1941,24 @@ h1,h2,h3,.big,.bigmoney,.tile .v,.stat strong,.bignum,.amountfield{ font-family:
     $("#reminders").innerHTML = lines.map(function(l){ return '<p class="' + l[0] + '">' + esc(l[1]) + '</p>'; }).join("") +
       (card > 0 && L.has.checking ? '<button class="chip" id="paidCard" style="margin-top:8px">I paid my card in full</button>' : '');
     $("#reminders").hidden = !lines.length && !(card > 0 && L.has.checking);
+  }
+  // Recurring payments dated later this month haven't come out of checking yet (the ledger only
+  // applies entries up to today), so show what checking will be once they go through.
+  function pendingRecurring(){
+    var today = todayStr();
+    return state.log.filter(function(e){ return e.rec && e.date > today && monthOf(e.date) === thisMonth && num(e.amount) > 0; })
+      .sort(function(a, b){ return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; });
+  }
+  function renderPending(L){
+    var el = $("#pendingNote"), list = L.has.checking ? pendingRecurring() : [];
+    el.hidden = !list.length; if(!list.length){ el.innerHTML = ""; return; }
+    var total = list.reduce(function(a, e){ return a + num(e.amount); }, 0), after = L.bal.checking - total;
+    var names = list.slice(0, 3).map(function(e){ return (e.name || "Recurring payment") + " on the " + ordinal(+e.date.slice(8, 10)); });
+    if(list.length > 3) names.push(plural(list.length - 3, "more"));
+    var pd = daysUntil(state.acct.payday), last = daysUntil(list[list.length - 1].date);
+    el.innerHTML = '<p><strong>' + fmt2(total) + '</strong> in recurring payments still comes out of checking this month: ' + esc(names.join(", ")) + '.</p>' +
+      '<p' + (after < 0 ? ' class="warn"' : '') + '>Once they all go through, checking will have <strong>' + (after < 0 ? "−" + fmt2(-after) : fmt2(after)) + '</strong>.</p>' +
+      (pd !== null && pd >= 0 && pd <= last ? '<small>Not counting your paycheck on ' + esc(fmtDay(state.acct.payday)) + '.</small>' : '');
   }
   $("#spendFrom").addEventListener("click", function(e){ var bt = e.target.closest("[data-from]"); if(!bt) return; state.acct.spendFrom = bt.dataset.from; save(); update(); });
   $("#reminders").addEventListener("click", function(e){
