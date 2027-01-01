@@ -525,6 +525,23 @@ h1,h2,h3,.big,.bigmoney,.tile .v,.stat strong,.bignum,.amountfield{ font-family:
 #histCats .right.neg, .hnum.neg{ color:var(--danger); }
 #histCats .right.pos, .hnum.pos{ color:var(--savings); }
 .hnote{ margin:10px 4px 0; font-size:.86rem; color:var(--muted); }
+/* savings withdrawals */
+.socard{ margin-bottom:var(--s3); }
+.so-top{ display:flex; align-items:center; justify-content:space-between; gap:var(--s3); }
+.so-top .pc-title{ font-size:1rem; }
+.so-count{ font-size:1.5rem; font-weight:800; font-variant-numeric:lining-nums; margin:2px 0 0; }
+.so-pips{ display:flex; gap:4px; margin-top:8px; }
+.so-pips i{ flex:1; height:6px; border-radius:3px; background:color-mix(in srgb, var(--savings) 18%, transparent); }
+.so-pips i.on{ background:var(--savings); }
+.so-pips.full i.on{ background:var(--danger); }
+.so-sum .pc-row strong{ margin-left:auto; font-variant-numeric:lining-nums; }
+.so-sum .pc-row:first-child{ border-top:0; }
+.so-sum .pc-row.total strong{ font-size:1.15rem; }
+.so-alert{ margin-top:var(--s3); padding:var(--s3) var(--s4); border-radius:var(--r-ctl); background:color-mix(in srgb, var(--savings) 12%, var(--surface)); font-weight:600; font-size:.93rem; }
+.so-alert.warn{ background:color-mix(in srgb, var(--danger) 12%, var(--surface)); color:var(--ink); border:1.5px solid color-mix(in srgb, var(--danger) 55%, transparent); }
+.so-alert.warn strong{ color:var(--danger); }
+.so-hint{ margin:8px 2px 0; font-size:.86rem; color:var(--muted); }
+.lrow .right.out{ color:var(--muted); }
 </style>
 </head>
 <body>
@@ -564,6 +581,7 @@ h1,h2,h3,.big,.bigmoney,.tile .v,.stat strong,.bignum,.amountfield{ font-family:
           <div class="track"><i id="heroFill" style="width:0"></i></div>
           <p class="pay" id="heroPay"></p>
         </div>
+        <div id="soHome" class="card pad socard" hidden style="margin-top:var(--s3)"></div>
         <div class="section-row"><h3>This month</h3><button class="link" id="pastMonths">Past months</button></div>
         <div class="card" id="homeCats"></div>
         <div id="homeGoalsWrap" hidden><div class="section-row"><h3>Goals</h3><button class="link" data-go="accounts">All goals</button></div><div class="card" id="homeGoals"></div></div>
@@ -687,6 +705,7 @@ h1,h2,h3,.big,.bigmoney,.tile .v,.stat strong,.bignum,.amountfield{ font-family:
           <label class="tile"><span class="t">Card owed</span><span class="v"><span>$</span><input data-acct="card" inputmode="decimal" autocomplete="off" placeholder="0"></span><small class="tsub" data-tsub="card"></small></label>
         </div>
         <div class="stats" id="stats"></div>
+        <div id="soAcct" class="card pad gap socard"></div>
         <div class="card pad gap"><div class="label-row">Purchases come out of
           <button class="info" type="button" aria-label="About where purchases come from" data-tip="Pick where your everyday purchases are paid from. Checking goes down when you log a purchase, or your card balance goes up if you pay by card. Recurring payments always come out of checking.">i</button></div>
           <div class="chips" id="spendFrom" style="margin-top:8px"></div></div>
@@ -895,6 +914,28 @@ h1,h2,h3,.big,.bigmoney,.tile .v,.stat strong,.bignum,.amountfield{ font-family:
   </div>
 </div>
 
+<div class="modal" id="soModal" role="dialog" aria-modal="true" aria-labelledby="soTitle">
+  <div class="in">
+    <div class="mhead"><h2 id="soTitle">Take out of savings</h2><button class="x" id="soClose" aria-label="Close">×</button></div>
+    <div class="card pad">
+      <div class="label-row">Amount</div>
+      <span class="field amt wide" style="margin-top:8px"><span>$</span><input id="soAmt" inputmode="decimal" autocomplete="off" placeholder="0.00" aria-label="Amount to take out"></span>
+      <div class="mrow"><div class="label-row">How you’re taking it out
+        <button class="info" type="button" aria-label="About withdrawal types" data-tip="Your bank allows 6 app transfers, bill payments, or card purchases from savings each month. Branch and ATM withdrawals are logged but don’t count. Money you put into savings never counts.">i</button></div>
+        <div class="chips" id="soHow"></div><p class="so-hint" id="soHowHint"></p></div>
+      <div class="mrow"><div class="label-row">What it’s for (optional)</div>
+        <span class="field" style="margin-top:8px"><input id="soNote" autocomplete="off" placeholder="Rent, car repair, trip…" aria-label="What it’s for"></span></div>
+      <div class="mrow"><div class="label-row">Date</div>
+        <span class="field" style="margin-top:8px;max-width:200px"><input type="date" id="soDate" aria-label="Date"></span></div>
+    </div>
+    <div class="section-row"><h3>Before you confirm</h3></div>
+    <div class="card pad so-sum" id="soSum"></div>
+    <div id="soAlerts"></div>
+    <button class="btn" id="soGo" style="margin-top:16px">Take it out</button>
+    <button class="btn outline" id="soDel" hidden>Delete this withdrawal</button>
+  </div>
+</div>
+
 <div class="modal" id="debtModal" role="dialog" aria-modal="true" aria-labelledby="debtTitle">
   <div class="in">
     <div class="mhead"><h2 id="debtTitle">New debt</h2><button class="x" id="debtClose" aria-label="Close">×</button></div>
@@ -982,6 +1023,7 @@ h1,h2,h3,.big,.bigmoney,.tile .v,.stat strong,.bignum,.amountfield{ font-family:
     return {
       v:2, name:"", pay:{ amount:"", freq:"month", deductions:[] }, plan:defaultPlan(), segDefs:{},
       acct:{ checking:"", savings:"", emergency:"", card:"", payday:"", cardDue:"", notes:"", updated:null, confirmedAt:{}, spendFrom:"checking", cardApr:"", cardMin:"", lastPay:"" },
+      savingsOut:[],
       log:[], history:[], saved:[], proj:{ freq:"month", years:["","",""], apy:"", track:"all", subs:true }, monthPlans:{}, autoSkips:{}, recon:{ last:null, snooze:null }, bankHist:[], seenTx:{}, rules:{}, recDismiss:{}, ocr:{ names:{}, items:{}, totals:{} }, goals:[], debts:[], debtCfg:{ method:"snowball", monthly:"" }, payLog:[], paydayDone:{}, transfers:[], retire:{ start:"", from:"", since:"", hist:{} }, shifts:{}, installDismissed:false
     };
   }
@@ -1019,6 +1061,7 @@ h1,h2,h3,.big,.bigmoney,.tile .v,.stat strong,.bignum,.amountfield{ font-family:
         v:2, name:s.name || "", pay:(function(){ var pp = Object.assign(d.pay, s.pay || {}); if(!Array.isArray(pp.deductions)) pp.deductions = []; return pp; })(), plan:plan, segDefs:s.segDefs || {},
         acct:acct0, log:Array.isArray(s.log) ? s.log : [], goals:goals0, debts:Array.isArray(s.debts) ? s.debts : [], debtCfg:Object.assign({ method:"snowball", monthly:"" }, s.debtCfg || {}), payLog:Array.isArray(s.payLog) ? s.payLog : [], paydayDone:s.paydayDone || {}, transfers:Array.isArray(s.transfers) ? s.transfers : [], retire:Object.assign({ start:"", from:"", since:"", hist:{} }, s.retire || {}),
         history:Array.isArray(s.history) ? s.history : [], saved:Array.isArray(s.saved) ? s.saved : [],
+        savingsOut:Array.isArray(s.savingsOut) ? s.savingsOut : [],
         proj:proj, monthPlans:s.monthPlans || {}, autoSkips:s.autoSkips || {}, recon:Object.assign({ last:null, snooze:null }, s.recon || {}), bankHist:Array.isArray(s.bankHist) ? s.bankHist : [], seenTx:s.seenTx || {}, rules:s.rules || {}, recDismiss:s.recDismiss || {}, ocr:Object.assign({ names:{}, items:{}, totals:{} }, s.ocr || {}), shifts:(s.shifts && typeof s.shifts === "object") ? s.shifts : {}, installDismissed:!!s.installDismissed
       };
     }catch(e){ return defaults(); }
@@ -1521,14 +1564,16 @@ h1,h2,h3,.big,.bigmoney,.tile .v,.stat strong,.bignum,.amountfield{ font-family:
     $("#monthLabel").textContent = monthLabel(viewMonth);
     var entries = state.log.filter(function(e){ return monthOf(e.date) === viewMonth; }).sort(sortEntries);
     var spent = entries.reduce(function(a,e){ return segMeta(e.cat).save ? a : a + num(e.amount); }, 0);
-    $("#monthSpent").textContent = fmt2(spent) + " spent";
+    var outs = soMonth(viewMonth), outTotal = outs.reduce(function(a, r){ return a + num(r.e.amount); }, 0);
+    $("#monthSpent").textContent = fmt2(spent) + " spent" + (outs.length ? ", " + fmt2(outTotal) + " out of savings" : "");
+    entries = entries.concat(outs.map(function(r){ return Object.assign({ soRow:r }, r.e); })).sort(sortEntries);
     if(!entries.length){ $("#logList").innerHTML = '<div class="card gap"><div class="empty">Nothing logged in ' + esc(monthName(viewMonth)) + '.</div></div>'; return; }
     var groups = [], last = null;
     entries.forEach(function(e){ if(e.date !== last){ groups.push({ date:e.date, items:[] }); last = e.date; } groups[groups.length-1].items.push(e); });
     $("#logList").innerHTML = groups.map(function(g){
       var d = daysUntil(g.date);
       var lab = d === 0 ? "Today" : d === -1 ? "Yesterday" : (d > 0 ? "Upcoming, " : "") + parseDate(g.date).toLocaleDateString("en-US",{ weekday:"long", month:"short", day:"numeric" });
-      return '<p class="day">' + esc(lab) + '</p><div class="card">' + g.items.map(function(e){ return entryRow(e, true); }).join("") + '</div>';
+      return '<p class="day">' + esc(lab) + '</p><div class="card">' + g.items.map(function(e){ return e.soRow ? soRow(e.soRow) : entryRow(e, true); }).join("") + '</div>';
     }).join("");
   }
   // An automatic entry (recurring bill or auto-savings) is regenerated each month unless that month is skipped.
@@ -1553,6 +1598,8 @@ h1,h2,h3,.big,.bigmoney,.tile .v,.stat strong,.bignum,.amountfield{ font-family:
     else openSheet(e.cat, e.sub, from, e);
   }
   $("#logList").addEventListener("click", function(e){
+    if(e.target.dataset.sodel) return soRemove(e.target.dataset.sodel);
+    var so = e.target.closest(".lrow[data-so]"); if(so) return openSo(so.dataset.so, so);
     var id = e.target.dataset.del;
     if(id) return removeEntries([id]);
     var row = e.target.closest(".lrow[data-id]"); if(row) openEdit(row.dataset.id, row);
@@ -1796,7 +1843,7 @@ h1,h2,h3,.big,.bigmoney,.tile .v,.stat strong,.bignum,.amountfield{ font-family:
     $("#updated").textContent = "";
     var pdi = document.querySelector('[data-acct="payday"]'); if(pdi && document.activeElement !== pdi && pdi.value !== (a.payday || "")) pdi.value = a.payday || "";
     $("#spendFrom").innerHTML = [["checking","Checking"],["card","Credit card"]].map(function(x){ return '<button class="chip" data-from="' + x[0] + '" aria-pressed="' + ((a.spendFrom || "checking") === x[0]) + '">' + x[1] + '</button>'; }).join("");
-    renderGoals(c, L); renderDebts(c);
+    renderGoals(c, L); renderDebts(c); renderSoCards(L);
     var lines = [], p = daysUntil(a.payday), d = daysUntil(a.cardDue);
     if(p !== null) lines.push(["", p > 1 ? "Payday in " + p + " days. " + fmt2(perPaycheck()) + " will be added to checking." : p === 1 ? "Payday is tomorrow." : "Payday today."]);
     if(d !== null){
@@ -3146,6 +3193,144 @@ h1,h2,h3,.big,.bigmoney,.tile .v,.stat strong,.bignum,.amountfield{ font-family:
   }
   document.addEventListener("click", function(e){ var b = e.target.closest("[data-edit]"); if(b) openCatEditor(b.dataset.edit); });
 
+  /* ---------- savings withdrawals ---------- */
+  // The bank allows 6 app transfers, bill payments, or card purchases out of savings per calendar month.
+  // Each one past that costs $15. Branch and ATM withdrawals are logged but don't count. Deposits never count.
+  // Counts and fees are worked out from the entries each time, so edits and deletes update them, and a new month starts at 0.
+  var SO_LIMIT = 6, SO_FEE = 15, SO_LOW = 500;
+  var SO_HOW = [["app","App transfer",true],["bill","Bill payment",true],["card","Card purchase",true],["branch","Branch",false],["atm","ATM",false]];
+  function soList(){ return state.savingsOut || (state.savingsOut = []); }
+  function soHow(k){ return SO_HOW.find(function(h){ return h[0] === k; }) || SO_HOW[0]; }
+  function soCounts(w){ return soHow(w.how)[2]; }
+  // Entries in a month in order, each with its place among the ones that count and its fee.
+  // `draft` stands in for the entry with the same id (or is added), so the window can preview it.
+  function soMonth(ym, draft){
+    var list = soList().filter(function(w){ return !draft || w.id !== draft.id; });
+    if(draft) list = list.concat([draft]);
+    list = list.filter(function(w){ return monthOf(w.date) === ym; }).sort(function(a, b){ return a.date < b.date ? -1 : a.date > b.date ? 1 : (a.ts || 0) - (b.ts || 0); });
+    var n = 0;
+    return list.map(function(w){ var c = soCounts(w), rank = c ? ++n : 0; return { e:w, counts:c, rank:rank, fee:rank > SO_LIMIT ? SO_FEE : 0 }; });
+  }
+  function soFees(){
+    var out = {}, months = {};
+    soList().forEach(function(w){ months[monthOf(w.date)] = 1; });
+    Object.keys(months).forEach(function(m){ soMonth(m).forEach(function(r){ if(r.fee) out[r.e.id] = r.fee; }); });
+    return out;
+  }
+  function soUsed(ym){ return soMonth(ym).filter(function(r){ return r.counts; }).length; }
+  function soAlertText(rank){
+    if(rank === 4) return "You’ve used 4 of 6. You have 2 left this month.";
+    if(rank === 5) return "You have 1 left this month.";
+    if(rank === 6) return "You have 0 left. Use a branch or ATM instead.";
+    return "";
+  }
+  function soPips(used){
+    var html = "";
+    for(var i = 0; i < SO_LIMIT; i++) html += '<i class="' + (i < used ? "on" : "") + '"></i>';
+    return '<div class="so-pips' + (used >= SO_LIMIT ? " full" : "") + '" aria-hidden="true">' + html + '</div>';
+  }
+  function renderSoCards(L){
+    var used = soUsed(thisMonth), left = Math.max(0, SO_LIMIT - used), next = shiftMonth(thisMonth, 1);
+    var line = used > SO_LIMIT ? plural(used - SO_LIMIT, "fee") + " of " + fmt(SO_FEE) + " this month. Use a branch or ATM until " + fmtDay(next + "-01") + "."
+      : left === 0 ? "None left. The next one costs " + fmt(SO_FEE) + ". Use a branch or ATM until " + fmtDay(next + "-01") + "."
+      : left + " left this month. Resets " + fmtDay(next + "-01") + ".";
+    var bal = L.has.savings ? '<small>Savings ' + fmt2(L.bal.savings) + '</small>' : '';
+    var html = '<div class="so-top"><div><p class="pc-title">Savings withdrawals</p><p class="so-count">' + Math.min(used, 99) + ' of ' + SO_LIMIT + ' used</p></div>' +
+      '<div class="right">' + bal + '</div></div>' + soPips(used) +
+      '<p class="gline' + (left === 0 ? " warn" : "") + '">' + esc(line) + '</p>' +
+      '<button class="btn sm" data-soopen style="margin-top:12px">Take out of savings</button>';
+    $("#soAcct").innerHTML = html;
+    var home = $("#soHome");
+    home.hidden = !(L.has.savings || soList().length);
+    if(!home.hidden) home.innerHTML = html;
+  }
+  function soRow(r){
+    var w = r.e, h = soHow(w.how), bits = [h[1]];
+    bits.push(!r.counts ? "doesn’t count" : r.fee ? "over " + SO_LIMIT + ", includes " + fmt(r.fee) + " fee" : r.rank + " of " + SO_LIMIT);
+    return '<div class="lrow" data-so="' + w.id + '"><span class="ico" style="--c:var(--savings)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="color:var(--savings)"><path d="M12 4v13M6 11l6 6 6-6M5 20h14"/></svg></span>' +
+      '<span class="mid"><strong>' + esc(w.note || "Out of savings") + '</strong><small>' + esc((w.note ? "Out of savings, " : "") + bits.join(", ")) + '</small></span>' +
+      '<span class="right out">' + fmt2(num(w.amount) + r.fee) + '</span>' +
+      '<button class="x" data-sodel="' + w.id + '" aria-label="Delete">×</button></div>';
+  }
+  var soDraft = null, soEditing = null, soDelArmed = false, soReturn = null;
+  function openSo(id, from){
+    var w = id ? soList().find(function(x){ return x.id === id; }) : null;
+    if(id && !w) return;
+    soEditing = w || null; soReturn = from || document.activeElement;
+    soDraft = w ? JSON.parse(JSON.stringify(w)) : { id:null, ts:Date.now(), date:todayStr(), amount:"", how:"app", note:"" };
+    soDelArmed = false;
+    $("#soTitle").textContent = w ? "Edit withdrawal" : "Take out of savings";
+    $("#soAmt").value = w ? num(w.amount).toFixed(2) : "";
+    $("#soNote").value = soDraft.note || ""; $("#soDate").value = soDraft.date;
+    $("#soGo").textContent = w ? "Save changes" : "Take it out";
+    $("#soDel").hidden = !w; $("#soDel").textContent = "Delete this withdrawal"; $("#soDel").classList.remove("armed");
+    renderSo(); openModal("#soModal");
+    setTimeout(function(){ $("#soAmt").focus({ preventScroll:true }); }, 50);
+  }
+  function soBalanceWithout(id){
+    var keep = state.savingsOut;
+    state.savingsOut = soList().filter(function(w){ return w.id !== id; });
+    var L = ledger();
+    state.savingsOut = keep;
+    return L;
+  }
+  function renderSo(){
+    var d = soDraft;
+    $("#soHow").innerHTML = SO_HOW.map(function(h){ return '<button class="chip" data-sohow="' + h[0] + '" aria-pressed="' + (d.how === h[0]) + '">' + h[1] + '</button>'; }).join("");
+    $("#soHowHint").textContent = soCounts(d) ? (d.how === "app" ? "Moves it to checking. Counts toward your 6." : "Counts toward your 6.") : "Logged, but doesn’t count toward your 6.";
+    var amt = num(d.amount), draft = Object.assign({}, d, { id:d.id || "__draft" });
+    var rows = soMonth(monthOf(d.date || todayStr()), draft), me = rows.find(function(r){ return r.e.id === draft.id; }) || { rank:0, fee:0, counts:false };
+    var used = rows.filter(function(r){ return r.counts; }).length, left = Math.max(0, SO_LIMIT - used);
+    var L = soBalanceWithout(d.id), has = L.has.savings, before = L.bal.savings, after = before - amt - me.fee;
+    var sum = '<div class="pc-row total"><span class="mid">Taking out</span><strong>' + fmt2(amt) + '</strong></div>';
+    if(me.fee) sum += '<div class="pc-row"><span class="mid">Bank fee<small>Over ' + SO_LIMIT + ' this month</small></span><strong class="warn">' + fmt2(me.fee) + '</strong></div>';
+    if(has){
+      sum += '<div class="pc-row"><span class="mid">Savings before</span><strong>' + fmt2(before) + '</strong></div>' +
+             '<div class="pc-row"><span class="mid">Savings after</span><strong' + (after < SO_LOW ? ' class="warn"' : '') + '>' + fmt2(after) + '</strong></div>';
+    } else {
+      sum += '<div class="pc-row"><span class="mid">Savings before and after<small>Enter your savings balance on the Accounts tab to see these.</small></span><strong>–</strong></div>';
+    }
+    sum += '<div class="pc-row"><span class="mid">Left this month' + (monthOf(d.date || todayStr()) !== thisMonth ? '<small>In ' + esc(monthLabel(monthOf(d.date))) + '</small>' : '') + '</span><strong>' + left + ' of ' + SO_LIMIT + '</strong></div>';
+    $("#soSum").innerHTML = sum;
+    var alerts = [];
+    if(me.counts && me.fee) alerts.push(["warn", "<strong>" + fmt2(SO_FEE) + " fee.</strong> This is withdrawal number " + me.rank + " this month, and your bank allows " + SO_LIMIT + ". Use a branch or ATM to skip the fee."]);
+    else if(me.counts && soAlertText(me.rank)) alerts.push([me.rank === 6 ? "warn" : "", esc(soAlertText(me.rank))]);
+    if(has && amt > 0 && after < SO_LOW) alerts.push(["warn", "<strong>Low balance.</strong> Your savings will drop below " + fmt(SO_LOW) + "."]);
+    $("#soAlerts").innerHTML = alerts.map(function(a){ return '<div class="so-alert ' + a[0] + '" role="status">' + a[1] + '</div>'; }).join("");
+    $("#soGo").textContent = soEditing ? "Save changes" : me.fee ? "Take it out and pay the " + fmt(SO_FEE) + " fee" : "Take it out";
+  }
+  document.addEventListener("click", function(e){ var b = e.target.closest("[data-soopen]"); if(b) openSo(null, b); });
+  $("#soHow").addEventListener("click", function(e){ var b = e.target.closest("[data-sohow]"); if(!b) return; soDraft.how = b.dataset.sohow; renderSo(); });
+  $("#soAmt").addEventListener("input", function(){ soDraft.amount = $("#soAmt").value; renderSo(); });
+  $("#soNote").addEventListener("input", function(){ soDraft.note = $("#soNote").value; });
+  $("#soDate").addEventListener("change", function(){ soDraft.date = $("#soDate").value || todayStr(); renderSo(); });
+  function closeSo(){ closeModal("#soModal"); if(soReturn && soReturn.focus && document.body.contains(soReturn)) soReturn.focus({ preventScroll:true }); }
+  $("#soClose").addEventListener("click", closeSo);
+  $("#soGo").addEventListener("click", function(){
+    var d = soDraft, amt = Math.round(num(d.amount) * 100) / 100;
+    if(amt <= 0){ toast("Enter how much you’re taking out."); $("#soAmt").focus(); return; }
+    var rec = { id:d.id || uid(), ts:d.ts || Date.now(), date:d.date || todayStr(), amount:amt.toFixed(2), how:d.how, note:(d.note || "").trim() };
+    var list = soList(), idx = list.findIndex(function(x){ return x.id === rec.id; }), prev = idx > -1 ? list[idx] : null;
+    if(prev) list[idx] = rec; else list.push(rec);
+    save(); closeSo(); update();
+    var r = soMonth(monthOf(rec.date)).find(function(x){ return x.e.id === rec.id; }) || {};
+    var msg = prev ? "Saved. Count and balance updated." : (r.fee ? "Took out " + fmt2(amt) + ", plus a " + fmt2(r.fee) + " fee." : soAlertText(r.rank) || ("Took out " + fmt2(amt) + "."));
+    toast(msg, "Undo", function(){
+      var L2 = soList(), i = L2.findIndex(function(x){ return x.id === rec.id; });
+      if(prev){ if(i > -1) L2[i] = prev; } else if(i > -1) L2.splice(i, 1);
+      save(); update();
+    });
+  });
+  function soRemove(id){
+    var list = soList(), i = list.findIndex(function(x){ return x.id === id; }); if(i < 0) return;
+    var gone = list.splice(i, 1)[0]; save(); update();
+    toast("Deleted " + fmt2(num(gone.amount)) + " withdrawal.", "Undo", function(){ soList().push(gone); save(); update(); });
+  }
+  $("#soDel").addEventListener("click", function(){
+    if(!soDelArmed){ soDelArmed = true; $("#soDel").textContent = "Tap again to delete"; $("#soDel").classList.add("armed"); return; }
+    var id = soEditing && soEditing.id; closeSo(); if(id) soRemove(id);
+  });
+
   /* ---------- linked balances ---------- */
   var ACCT_KEYS = ["checking","savings","emergency","card"];
   var ACCT_NAMES = { checking:"Checking", savings:"Savings", emergency:"Emergency fund", card:"Credit card" };
@@ -3175,6 +3360,9 @@ h1,h2,h3,.big,.bigmoney,.tile .v,.stat strong,.bignum,.amountfield{ font-family:
     });
     (state.payLog || []).forEach(function(p){ add("checking", num(p.amount), p.date, p.ts); });
     (state.transfers || []).forEach(function(t){ add(t.from, -num(t.amount), t.date, t.ts); add(t.to, t.to === "card" ? -num(t.amount) : num(t.amount), t.date, t.ts); });
+    // Money taken out of savings: the amount plus any over-the-limit fee leaves savings. App transfers land in checking.
+    var soF = soFees();
+    soList().forEach(function(w){ add("savings", -(num(w.amount) + (soF[w.id] || 0)), w.date, w.ts); if(w.how === "app") add("checking", num(w.amount), w.date, w.ts); });
     // debt payments, applied in date order
     var dbal = {}, dconf = {};
     (state.debts || []).forEach(function(d){ dbal[d.id] = num(d.owed); dconf[d.id] = d.confirmedAt || 0; });
