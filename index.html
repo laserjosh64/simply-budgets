@@ -373,6 +373,8 @@ input[type="range"]::-moz-range-thumb{ width:20px; height:20px; border-radius:50
 .progress i{ display:block; height:100%; background:var(--accent); width:0; transition:width .2s; }
 .select{ font:inherit; font-size:.88rem; font-weight:600; color:inherit; background:var(--bg); border:1px solid var(--line); border-radius:10px; padding:6px 8px; max-width:100%; }
 .bill-from{ margin-top:2px; }
+.bill-via{ margin-top:6px; }
+.bill-via.unset{ color:var(--muted); font-weight:500; }
 .bill-right{ display:flex; flex-direction:column; align-items:stretch; gap:6px; width:112px; flex:none; }
 .bill-right .amt{ width:auto; }
 .bill-day{ width:100%; }
@@ -627,7 +629,7 @@ h1,h2,h3,.big,.bigmoney,.tile .v,.stat strong,.bignum,.amountfield{ font-family:
       </div>
 
       <div class="section-row"><h3>Recurring payments
-        <button class="info" type="button" aria-label="About recurring payments" data-tip="Bills and subscriptions that repeat every month. “From paycheck” takes it off the top before your categories. Picking a category takes it out of that category’s budget instead, like Netflix out of Personal. Pick the day it comes out to see it under Coming up on Home.">i</button></h3>
+        <button class="info" type="button" aria-label="About recurring payments" data-tip="Bills and subscriptions that repeat every month. “From paycheck” takes it off the top before your categories. Picking a category takes it out of that category’s budget instead, like Netflix out of Personal. Pick how it’s paid: bank account or debit card comes out of checking, and credit card adds to your card balance. Pick the day it comes out to see it under Coming up on Home.">i</button></h3>
         <span class="aside" id="fixedTotal"></span>
       </div>
       <div class="card">
@@ -728,7 +730,7 @@ h1,h2,h3,.big,.bigmoney,.tile .v,.stat strong,.bignum,.amountfield{ font-family:
         <div class="stats" id="stats"></div>
         <div id="soAcct" class="card pad gap socard"></div>
         <div class="card pad gap"><div class="label-row">Purchases come out of
-          <button class="info" type="button" aria-label="About where purchases come from" data-tip="Pick where your everyday purchases are paid from. Checking goes down when you log a purchase, or your card balance goes up if you pay by card. Recurring payments always come out of checking.">i</button></div>
+          <button class="info" type="button" aria-label="About where purchases come from" data-tip="Pick where your everyday purchases are paid from. Debit card takes it out of checking when you log a purchase. Credit card adds it to what you owe on the card instead. Each recurring payment has its own choice in Plan.">i</button></div>
           <div class="chips" id="spendFrom" style="margin-top:8px"></div></div>
 
         <div class="section-row"><h3>Goals
@@ -1378,7 +1380,7 @@ h1,h2,h3,.big,.bigmoney,.tile .v,.stat strong,.bignum,.amountfield{ font-family:
       var b = x.b, meta = isPaycheckBill(b) ? BUILTIN.bills : segMeta(b.from);
       var when = x.days === 0 ? "Today" : x.days === 1 ? "Tomorrow" : parseDate(x.date).toLocaleDateString("en-US",{ weekday:"short", month:"short", day:"numeric" }) + ", in " + x.days + " days";
       return '<div class="lrow"><span class="ico" style="--c:' + meta.color + '">' + initial(b.name || "Bill") + '</span>' +
-        '<span class="mid"><strong>' + esc(b.name || "Recurring payment") + '</strong><small>' + esc(when) + '</small></span>' +
+        '<span class="mid"><strong>' + esc(b.name || "Recurring payment") + '</strong><small>' + esc(when + (billVia(b) === "card" ? " · credit card" : billVia(b) === "debit" ? " · debit card" : "")) + '</small></span>' +
         '<span class="right">' + fmt2(billAmt(b)) + '</span></div>';
     }).join("") + (list.length > 5 ? '<button class="lrow addrow" data-go="plan"><span class="mid">' + plural(list.length - 5, "more") + ' this month</span></button>' : '');
   }
@@ -1476,11 +1478,18 @@ h1,h2,h3,.big,.bigmoney,.tile .v,.stat strong,.bignum,.amountfield{ font-family:
       var bm = isPaycheckBill(b) ? BUILTIN.bills : segMeta(b.from);
       return '<div class="lrow" data-id="' + b.id + '"><span class="ico" style="--c:' + bm.color + '">' + initial(b.name || "Bill") + '</span>' +
         '<span class="mid"><input class="name-input" data-k="name" autocomplete="off" placeholder="Name, like Phone or Netflix" aria-label="Payment name" value="' + esc(b.name) + '">' +
-        '<select class="select bill-from" data-k="from" aria-label="Paid from">' + ['<option value="paycheck">From paycheck</option>'].concat(splitKeys().map(function(k){ return '<option value="' + k + '"' + (b.from === k ? ' selected' : '') + '>From ' + esc(segName(k)) + '</option>'; })).join("") + '</select></span>' +
+        '<select class="select bill-from" data-k="from" aria-label="Paid from">' + ['<option value="paycheck">From paycheck</option>'].concat(splitKeys().map(function(k){ return '<option value="' + k + '"' + (b.from === k ? ' selected' : '') + '>From ' + esc(segName(k)) + '</option>'; })).join("") + '</select>' + (b.debt ? '' : viaPicker(b)) + '</span>' +
         '<span class="bill-right"><span class="field amt"><span>$</span><input data-k="amount" inputmode="decimal" autocomplete="off" placeholder="0" aria-label="Monthly amount" value="' + esc(b.amount) + '"></span>' +
         dayPicker(b) + '</span>' +
         '<button class="x" data-rm="' + b.id + '" aria-label="Remove bill">×</button></div>';
     }).join("");
+  }
+  // How a recurring payment is paid. Bank (the default) and debit card both come out of checking; credit card adds to card owed.
+  var BILL_VIA = [["bank","Bank"],["debit","Debit card"],["card","Credit card"]];
+  function billVia(b){ return b && (b.via === "debit" || b.via === "card") ? b.via : "bank"; }
+  function viaPicker(b){
+    var v = billVia(b);
+    return '<select class="select bill-via' + (v === "bank" ? ' unset' : '') + '" data-k="via" aria-label="Paid with">' + BILL_VIA.map(function(x){ return '<option value="' + x[0] + '"' + (x[0] === v ? ' selected' : '') + '>' + x[1] + '</option>'; }).join("") + '</select>';
   }
   // Day of the month a recurring payment comes out. Empty means no set day (logged on the 1st, as before).
   function dayPicker(b){
@@ -1492,6 +1501,7 @@ h1,h2,h3,.big,.bigmoney,.tile .v,.stat strong,.bignum,.amountfield{ font-family:
     var row = e.target.closest(".lrow"); if(!row) return;
     var b = P().bills.find(function(x){ return x.id === row.dataset.id; }); if(!b) return;
     if(e.target.dataset.k === "day"){ if(e.target.value) b.day = +e.target.value; else delete b.day; e.target.classList.toggle("unset", !e.target.value); }
+    else if(e.target.dataset.k === "via"){ if(e.target.value === "bank") delete b.via; else b.via = e.target.value; e.target.classList.toggle("unset", e.target.value === "bank"); }
     else b[e.target.dataset.k] = e.target.value;
     if(e.target.dataset.k === "from") b.since = thisMonth;
     save(); update();
@@ -1930,7 +1940,7 @@ h1,h2,h3,.big,.bigmoney,.tile .v,.stat strong,.bignum,.amountfield{ font-family:
     $("#stats").innerHTML = '<div class="stat"><small>Total cash</small><strong>' + fmt(cash) + '</strong></div><div class="stat"><small>After card is paid</small><strong>' + fmt(cash - card) + '</strong></div>';
     $("#updated").textContent = "";
     var pdi = document.querySelector('[data-acct="payday"]'); if(pdi && document.activeElement !== pdi && pdi.value !== (a.payday || "")) pdi.value = a.payday || "";
-    $("#spendFrom").innerHTML = [["checking","Checking"],["card","Credit card"]].map(function(x){ return '<button class="chip" data-from="' + x[0] + '" aria-pressed="' + ((a.spendFrom || "checking") === x[0]) + '">' + x[1] + '</button>'; }).join("");
+    $("#spendFrom").innerHTML = [["checking","Debit card"],["card","Credit card"]].map(function(x){ return '<button class="chip" data-from="' + x[0] + '" aria-pressed="' + ((a.spendFrom || "checking") === x[0]) + '">' + x[1] + '</button>'; }).join("");
     renderGoals(c, L); renderDebts(c); renderSoCards(L);
     var lines = [], p = daysUntil(a.payday), d = daysUntil(a.cardDue);
     if(p !== null) lines.push(["", p > 1 ? "Payday in " + p + " days. " + fmt2(perPaycheck()) + " will be added to checking." : p === 1 ? "Payday is tomorrow." : "Payday today."]);
@@ -1946,7 +1956,7 @@ h1,h2,h3,.big,.bigmoney,.tile .v,.stat strong,.bignum,.amountfield{ font-family:
   // applies entries up to today), so show what checking will be once they go through.
   function pendingRecurring(){
     var today = todayStr();
-    return state.log.filter(function(e){ return e.rec && e.date > today && monthOf(e.date) === thisMonth && num(e.amount) > 0; })
+    return state.log.filter(function(e){ return e.rec && e.via !== "card" && e.date > today && monthOf(e.date) === thisMonth && num(e.amount) > 0; })
       .sort(function(a, b){ return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; });
   }
   function renderPending(L){
@@ -3039,8 +3049,8 @@ h1,h2,h3,.big,.bigmoney,.tile .v,.stat strong,.bignum,.amountfield{ font-family:
         var ex = state.log.find(function(e){ return e.rec === b.id && monthOf(e.date) === ym; });
         var dim = new Date(+ym.slice(0,4), +ym.slice(5,7), 0).getDate(), day = Math.min(Math.max(1, +b.day || 1), dim);
         if(!skip){
-          if(ex){ if(ym === thisMonth && (ex.amount !== amt || ex.cat !== cat || ex.name !== b.name || ex.date !== ym + "-" + pad(day))){ ex.amount = amt; ex.cat = cat; ex.name = b.name; ex.date = ym + "-" + pad(day); changed = true; } }
-          else { state.log.push({ id:uid(), ts:Date.now(), date:ym + "-" + pad(day), amount:amt, cat:cat, name:b.name || "Recurring payment", note:"Recurring", auto:true, rec:b.id }); changed = true; }
+          if(ex){ if(ym === thisMonth && (ex.amount !== amt || ex.cat !== cat || ex.name !== b.name || ex.date !== ym + "-" + pad(day) || (ex.via || "bank") !== billVia(b))){ ex.amount = amt; ex.cat = cat; ex.name = b.name; ex.date = ym + "-" + pad(day); if(billVia(b) === "bank") delete ex.via; else ex.via = billVia(b); changed = true; } }
+          else { var ne = { id:uid(), ts:Date.now(), date:ym + "-" + pad(day), amount:amt, cat:cat, name:b.name || "Recurring payment", note:"Recurring", auto:true, rec:b.id }; if(billVia(b) !== "bank") ne.via = billVia(b); state.log.push(ne); changed = true; }
         }
         m = shiftMonth(m, 1);
       }
@@ -3461,7 +3471,7 @@ h1,h2,h3,.big,.bigmoney,.tile .v,.stat strong,.bignum,.amountfield{ font-family:
       var amt = num(e.amount), m = segMeta(e.cat);
       if(db && e.rec === db.id){ add("checking", -amt, e.date, e.ts); pays.push(e); return; }
       if(m.save){ add("checking", -amt, e.date, e.ts); if(m.account && m.account !== "checking") add(m.account, amt, e.date, e.ts); return; }
-      if(!e.rec && (a.spendFrom || "checking") === "card") add("card", amt, e.date, e.ts);
+      if(e.rec ? e.via === "card" : (a.spendFrom || "checking") === "card") add("card", amt, e.date, e.ts);
       else add("checking", -amt, e.date, e.ts);
     });
     (state.payLog || []).forEach(function(p){ add("checking", num(p.amount), p.date, p.ts); });
